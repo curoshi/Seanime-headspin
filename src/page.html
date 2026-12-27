@@ -795,8 +795,9 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         }
         tick()
         turnOver(card)
+        await hold(300) // the name shouldn't show before the card does
         $("ticker").textContent = m.title
-        await hold(total > 1 ? 420 : 600)
+        await hold(total > 1 ? 120 : 300)
     }
     // After Skip, turns over whatever is still face down, all together.
     async function flipRest(run) {
@@ -1129,7 +1130,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         $("seasonBox").hidden = isManga()
         chips("seasons", Rules.seasons.map((x) => ({ key: x[0], text: x[1], on: S.season === x[0] })), (k) => Rules.setSeason(S, k))
         chips("favors", Rules.favors.map((f) => ({ key: f[0], text: f[1], on: S.favor === f[0] })), (k) => { S.favor = k })
-        $("favorHint").textContent = S.favor === "off" ? "Every slice is equal." : S.favor === "some" ? "A 90 is twice as likely as a 60." : "A 90 is four times as likely as a 60."
+        $("favorHint").textContent = S.favor === "off" ? "Everything is equally likely." : S.favor === "some" ? "A 90 is twice as likely as a 60." : "A 90 is four times as likely as a 60."
         const formats = Object.keys(FORMATS).filter((f) => S.formats.includes(f) || items.some((m) => m.format === f))
         chips("formats", formats.map((f) => ({ key: f, text: FORMATS[f], on: S.formats.includes(f) })), (k) => { S.formats = toggle(S.formats, k) })
         const genres = [...new Set(items.filter((m) => S.adult || !m.adult).flatMap((m) => m.genres).concat(S.need, S.ban))].sort()

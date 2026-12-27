@@ -63,6 +63,12 @@ Download [`spin-wheel.json`](spin-wheel.json) and put it in the `extensions` fol
   <img src="images/wheel.png" alt="The Headspin page, with the wheel, numbered picks and options">
 </p>
 
+### As cards
+
+<p align="center">
+  <img src="images/cards.webp" alt="A deck shuffles and fans out, one card is flipped, then five are dealt and turned over">
+</p>
+
 ### In the tray
 
 Open a random anime or manga from any page, without going to the wheel. To keep it handy, click **Tray Plugins** in the sidebar and pin Headspin. If the tray is all you need, you can hide the sidebar button under **Advanced**.
