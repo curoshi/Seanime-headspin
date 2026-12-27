@@ -115,10 +115,33 @@ function init() {
             return items
         }
 
+        // ---- Picks ----
+        // "history" is the current list, newest first. "removed" are picks taken off that list, which
+        // stay off the wheel. "past" are earlier lists, saved whenever one is cleared.
+        const PAST_LIMIT = 20
+        const used = () => load("history", []).concat(load("removed", []))
+        const sendLists = (dealAgain) => send("lists", { history: load("history", []), removed: load("removed", []), past: load("past", []), dealAgain: dealAgain })
+
         function remember(pick) {
             const history = load("history", []).filter((h) => !(h.id === pick.id && h.type === pick.type))
             history.unshift(pick)
             save("history", history.slice(0, Rules.HISTORY_LIMIT))
+        }
+        // Moves the current list of one type to the past lists and starts an empty one.
+        function clearPicks(type) {
+            const mine = (x) => x.type === type
+            const other = (x) => x.type !== type
+            const history = load("history", [])
+            const removed = load("removed", [])
+            const picks = history.filter(mine)
+            if (picks.length) {
+                const now = Date.now()
+                const past = load("past", [])
+                past.unshift({ id: type + now, at: now, type: type, picks: picks, removed: removed.filter(mine) })
+                save("past", past.slice(0, PAST_LIMIT))
+            }
+            save("history", history.filter(other))
+            save("removed", removed.filter(other))
         }
 
         function sendList(type, fresh) {
@@ -139,7 +162,7 @@ function init() {
         }
 
         view.channel.on("ready", () => {
-            send("init", { settings: load("settings", null), history: load("history", []) })
+            send("init", { settings: load("settings", null), history: load("history", []), removed: load("removed", []), past: load("past", []), wheels: load("wheels", {}) })
         })
 
         view.channel.on("load", (msg) => sendList(mediaType(msg.type), str(msg.fresh) === "true"))
@@ -160,7 +183,48 @@ function init() {
             remember({ id: num(msg.id), type: mediaType(msg.type), title: str(msg.title), cover: str(msg.cover) })
         })
 
-        view.channel.on("clearHistory", (msg) => save("history", load("history", []).filter((h) => h.type !== mediaType(msg.type))))
+        view.channel.on("clearPicks", (msg) => {
+            clearPicks(mediaType(msg.type))
+            sendLists(true)
+        })
+        view.channel.on("removePick", (msg) => {
+            const id = num(msg.id)
+            const type = mediaType(msg.type)
+            const keep = (h) => !(h.id === id && h.type === type)
+            save("history", load("history", []).filter(keep))
+            save("removed", load("removed", []).filter(keep).concat({ id: id, type: type }))
+            sendLists(false)
+        })
+        // Brings a past list back. The current one takes its place among the past lists.
+        view.channel.on("swapList", (msg) => {
+            const id = str(msg.id)
+            const chosen = load("past", []).filter((p) => p.id === id)[0]
+            if (!chosen) return
+            save("past", load("past", []).filter((p) => p.id !== id))
+            clearPicks(chosen.type)
+            save("history", chosen.picks.concat(load("history", [])))
+            save("removed", (chosen.removed || []).concat(load("removed", [])))
+            sendLists(true)
+        })
+        view.channel.on("deleteList", (msg) => {
+            save("past", load("past", []).filter((p) => p.id !== str(msg.id)))
+            sendLists(false)
+        })
+
+        // The titles still on the wheel, so it's the same wheel after leaving the page.
+        let wheelStamp = 0
+        view.channel.on("wheel", (msg) => {
+            const stamp = num(msg.stamp) || 0
+            if (stamp < wheelStamp) return
+            wheelStamp = stamp
+            try {
+                const wheels = load("wheels", {})
+                wheels[mediaType(msg.type)] = JSON.parse(str(msg.data))
+                save("wheels", wheels)
+            } catch (e) {
+                console.error("Could not read the wheel", e)
+            }
+        })
 
         view.channel.on("open", (msg) => {
             const path = mediaType(msg.type) === "MANGA" ? "/manga/entry" : "/entry"
@@ -184,7 +248,11 @@ function init() {
                 // Same filters as the Spin page.
                 const settings = Rules.restore(load("settings", null))
                 Rules.setType(settings, type)
-                const pool = Rules.pool(items, settings, load("history", []))
+                const pool = Rules.pool(items, settings, used())
+                if (!pool.length && Rules.matching(items, settings).length) {
+                    ctx.toast.info("You've landed on everything that matches. Clear your picks to start over.")
+                    return
+                }
                 if (!pool.length) {
                     ctx.toast.warning("No " + (manga ? "manga" : "anime") + " matches this mode and your filters on the Spin page.")
                     return
@@ -430,8 +498,9 @@ function init() {
             tray.update()
         })
         ctx.registerEventHandler("clear-picks", () => {
-            save("history", [])
-            send("cleared", {}) // the wheel page may be open
+            clearPicks("ANIME")
+            clearPicks("MANGA")
+            sendLists(true) // the wheel page may be open
             picks = []
             tray.update()
         })

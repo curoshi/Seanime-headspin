@@ -50,7 +50,8 @@ Download [`spin-wheel.json`](spin-wheel.json) and put it in the `extensions` fol
 | **Picks up where you left off** | If you've started a show, the button tells you which episode is next. |
 | **12 modes** | From a quick watch to a long journey. See the [full list](#modes). |
 | **Filters** | List, season, score, year, format, length and genre. Click a genre once to require it, twice to exclude it. |
-| **No repeats** | Your 20 most recent picks sit out, unless you turn that off. |
+| **No repeats** | A title comes off the wheel once you land on it, so the wheel shrinks as you go. When it's used up, the next one is dealt. |
+| **Lists you can swap** | **Clear** puts everything back on the wheel and saves your picks under **Past lists**, so you can switch back to them. |
 | **Manga too** | Switch tabs and spin for something to read. |
 
 <p align="center">

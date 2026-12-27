@@ -23,7 +23,7 @@ const Rules = (() => {
     }
     const lists = [["CURRENT", "Watching", "Reading"], ["PLANNING", "Planning"], ["PAUSED", "Paused"], ["COMPLETED", "Completed"], ["DROPPED", "Dropped"], ["REPEATING", "Repeating"]]
     const formats = { TV: "TV", TV_SHORT: "TV short", MOVIE: "Movie", SPECIAL: "Special", OVA: "OVA", ONA: "ONA", MUSIC: "Music", MANGA: "Manga", NOVEL: "Novel", ONE_SHOT: "One-shot" }
-    const checks = [["avoidRecent", "Skip my recent picks"], ["finishedOnly", "Only finished releases"], ["unreleased", "Include titles that aren't out yet"], ["adult", "Include adult titles"]]
+    const checks = [["avoidRecent", "Don't land on the same title twice"], ["finishedOnly", "Only finished releases"], ["unreleased", "Include titles that aren't out yet"], ["adult", "Include adult titles"]]
     const toggle = (list, key) => (list.includes(key) ? list.filter((x) => x !== key) : list.concat(key))
     // Genres go: off, required, excluded, off.
     const cycleGenre = (S, g) => {
@@ -98,14 +98,13 @@ const Rules = (() => {
         && S.need.every((g) => m.genres.includes(g))
         && !S.ban.some((g) => m.genres.includes(g))
         && modes[S.mode](m, S.type === "MANGA")
-    const HISTORY_LIMIT = 100
-    const SKIP = 20 // how many recent picks "Skip my recent picks" leaves out
-    // Titles that can be picked. When every match is a recent pick, repeats are allowed.
-    const pool = (items, S, history) => {
-        const all = items.filter((m) => matches(m, S))
-        if (!S.avoidRecent) return all
-        const fresh = all.filter((m) => !history.slice(0, SKIP).some((h) => h.type === S.type && h.id === m.id))
-        return fresh.length ? fresh : all
+    const HISTORY_LIMIT = 2000
+    const matching = (items, S) => items.filter((m) => matches(m, S))
+    // Titles that can still be picked. "used" is what was landed on or removed since the last Clear.
+    const pool = (items, S, used) => {
+        if (!S.avoidRecent) return matching(items, S)
+        const gone = new Set(used.filter((h) => h.type === S.type).map((h) => h.id))
+        return matching(items, S).filter((m) => !gone.has(m.id))
     }
-    return { HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, facts, openLabel, seasons, setSeason, setMode, setType, pool }
+    return { HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, facts, openLabel, seasons, setSeason, setMode, setType, matching, pool }
 })()

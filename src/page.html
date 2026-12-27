@@ -41,6 +41,7 @@ canvas { display: block; width: 100%; height: 100%; will-change: transform; }
 .pointer { position: absolute; top: -13px; left: 50%; width: 28px; height: 32px; margin-left: -14px; background: #fff; filter: drop-shadow(0 1px 3px rgba(0,0,0,.7)); clip-path: polygon(0 0, 100% 0, 50% 100%); }
 #spin { position: absolute; inset: 39%; border-radius: 50%; background: var(--brand-solid); color: #fff; font-weight: 650; font-size: 20px; box-shadow: 0 0 0 6px #1b1b20, 0 0 0 7px rgba(255,255,255,.1); transition: background .15s; }
 #spin:hover:not(:disabled) { background: #7263ee; }
+#spin.long { font-size: 15px; line-height: 1.2; padding: 0 12px; }
 #spin.skip { background: #26262d; }
 #spin.skip:hover { background: #34343d; }
 #spin:disabled { opacity: 1; background: #26262d; color: #9298a3; }
@@ -50,12 +51,18 @@ canvas { display: block; width: 100%; height: 100%; will-change: transform; }
 #sizeRow { justify-content: center; margin-top: 12px; }
 #picksHead h2 { margin: 0; }
 #picksHead { align-items: center; margin-bottom: 12px; }
-#picks { display: grid; gap: 8px; }
-.tools { display: flex; align-items: center; gap: 14px; }
+#picks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
 .tools .seg button { padding: 2px 11px; }
 #pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; }
 #pager .btn { padding: 5px 13px; }
 #pageText { min-width: 92px; text-align: center; font-variant-numeric: tabular-nums; }
+#past { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.old { display: flex; align-items: center; gap: 14px; padding: 9px 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.03); }
+.old .btn { padding: 5px 12px; flex: none; }
+.old .link { flex: none; }
+.btn.remove { color: var(--muted); }
+.btn.remove:hover { color: var(--text); }
 #nopicks { border: 1px dashed var(--line); border-radius: 14px; padding: 36px 20px; text-align: center; }
 .pick { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: #101013; transition: border-color .3s, background .2s; }
 .pick:not(.open):hover { background: #18181d; }
@@ -139,6 +146,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     #settings { grid-template-columns: minmax(0, 1fr); gap: 0; }
     #settings > :last-child { grid-column: auto; }
     #spin { font-size: 16px; }
+    #spin.long { font-size: 13px; }
 }
 @media (max-width: 480px) {
     .body { grid-template-columns: 92px minmax(0, 1fr); gap: 14px; }
@@ -167,16 +175,18 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             </div>
             <div class="under">
                 <div id="ticker">Loading your list…</div>
-                <div class="count muted"><span id="count"></span> <button class="link" id="shuffle" hidden>Shuffle</button></div>
+                <div class="count muted"><span id="count"></span> <button class="link" id="shuffle" hidden>Shuffle</button> <button class="link" id="putBack" hidden>Put them back</button></div>
                 <div class="tools" id="sizeRow"><span class="muted">On the wheel</span><div class="seg" id="wheelSizes" role="group" aria-label="How many titles go on the wheel"></div></div>
             </div>
         </div>
         <div id="picksBox">
-            <div class="head" id="picksHead"><h2>Your picks</h2><div class="tools" id="tools" hidden>
-                <span class="muted">Per page</span>
-                <div class="seg" id="sizes" role="group" aria-label="Picks per page"><button data-size="5">5</button><button data-size="10">10</button></div>
-                <button class="link" id="clear">Clear</button>
+            <div class="head" id="picksHead"><h2>Your picks</h2><div class="tools" id="tools">
+                <span class="tools" id="perPage" hidden><span class="muted">Per page</span>
+                <span class="seg" id="sizes" role="group" aria-label="Picks per page"><button data-size="5">5</button><button data-size="10">10</button></span></span>
+                <button class="link" id="pastToggle" hidden>Past lists</button>
+                <button class="link" id="clear" title="Starts a new list and puts everything back on the wheel. This list is kept under Past lists." hidden>Clear</button>
             </div></div>
+            <div id="past" hidden></div>
             <div id="picks" aria-live="polite"></div>
             <div id="nopicks" class="muted">Nothing picked yet. Press Spin and your picks will line up here.</div>
             <div id="pager" hidden>
@@ -246,13 +256,17 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     const CHECKS = Rules.checks.map((c) => c[0])
 
     let S = defaults()
-    let history = []
+    let history = []        // current picks, newest first
+    let removed = []        // picks taken off the list, which stay off the wheel
+    let past = []           // earlier lists
+    let wheels = {}         // titles left on each tab's wheel
+    let stale = false       // options changed mid-spin, so the wheel is out of date
+    let dropping = -1       // slice on its way off the wheel
+    let dropT = 0           // how far along that is, from 0 to 1
     const data = { ANIME: null, MANGA: null }
     let wheel = []          // titles drawn on the wheel
-    let pool = []           // every title that matches
     let rot = 0
     let spinning = false
-    let landed = false      // the current wheel has already been spun
     let selected = null     // id of the pick that is opened up
     let page = 0            // page of picks being shown, from 0
     let skip = false
@@ -280,29 +294,59 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     }
 
 
-    function buildWheel() {
-        pool = Rules.pool(data[S.type] || [], S, history)
-        wheel = sample(pool, S.wheelSize)
-        landed = false
-        winner = -1
-        rot = 0 // so the entrance starts at the pointer
-        born = calm() ? -Infinity : performance.now()
+    const fresh = () => Rules.pool(data[S.type] || [], S, history.concat(removed))
+    // The landed slice stays on show until the next spin, but it no longer counts.
+    const slicesLeft = () => wheel.length - (winner >= 0 && S.avoidRecent ? 1 : 0)
+    // Which options the wheel was dealt with. When they change, a new wheel is needed.
+    const signature = () => JSON.stringify([S.mode, S.season, S.lists, S.formats, S.need, S.ban, S.wheelSize].concat(NUMBERS.map((k) => S[k]), CHECKS.map((k) => S[k])))
+
+    function saveWheel() {
+        if (!data[S.type]) return
+        const ids = wheel.filter((m, i) => !(i === winner && S.avoidRecent)).map((m) => m.id)
+        wheels[S.type] = { signature: signature(), ids: ids }
+        webview.send("wheel", { type: S.type, data: JSON.stringify(wheels[S.type]), stamp: stamp() })
+    }
+    // Brings back the wheel that was in use, or deals a new one when the options changed.
+    function buildWheel(dealAgain) {
+        const items = fresh()
+        const saved = wheels[S.type]
+        let next = []
+        if (!dealAgain && saved && saved.signature === signature()) next = saved.ids.map((id) => items.find((m) => m.id === id)).filter(Boolean)
+        const same = next.length > 0 && winner < 0 && next.length === wheel.length && next.every((m, i) => m.id === wheel[i].id)
+        wheel = next.length ? next : sample(items, S.wheelSize)
+        stale = false
+        dropping = winner = -1
+        if (!same) {
+            rot = 0 // so the entrance starts at the pointer
+            born = calm() ? -Infinity : performance.now()
+        }
+        saveWheel()
         draw()
         status()
     }
 
     function status() {
         const loaded = data[S.type] !== null
-        $("spin").disabled = !spinning && !pool.length
-        $("spin").textContent = spinning ? "Skip" : "Spin"
+        const waiting = fresh().length
+        const left = slicesLeft()
+        const all = loaded && !waiting && Rules.matching(data[S.type], S).length > 0 // everything has been landed on
+        const button = spinning ? "Skip" : left || stale || !waiting ? "Spin" : "New wheel"
+        $("spin").disabled = !spinning && !waiting
+        $("spin").textContent = button
         $("spin").classList.toggle("skip", spinning)
-        $("shuffle").hidden = pool.length <= wheel.length
+        $("spin").classList.toggle("long", button === "New wheel")
+        $("shuffle").hidden = waiting <= left || !left
         $("shuffle").disabled = spinning
-        $("count").textContent = !pool.length ? "" : pool.length > wheel.length ? wheel.length + " of " + pool.length + " titles" : pool.length + (pool.length === 1 ? " title" : " titles")
+        $("clear").disabled = $("pastToggle").disabled = spinning
+        $("putBack").hidden = spinning || !all
+        $("count").textContent = !loaded ? "" : stale ? "Your next spin uses the new options."
+            : all ? "That's everything that matches." : !waiting ? ""
+            : !left ? "Wheel finished. " + waiting + " more waiting."
+            : waiting > left ? left + " of " + waiting + " titles" : left + (left === 1 ? " title" : " titles")
         if (!spinning && loaded) {
             const empty = !data[S.type].length ? "Your " + S.type.toLowerCase() + " list is empty."
-                : !S.lists.length ? "Pick at least one list." : "Nothing matches. Loosen a filter or pick another list."
-            $("ticker").textContent = !pool.length ? empty : winner >= 0 ? wheel[winner].title : "Press Spin to pick one"
+                : !S.lists.length ? "Pick at least one list." : all ? "You've landed on them all" : "Nothing matches. Loosen a filter or pick another list."
+            $("ticker").textContent = winner >= 0 ? wheel[winner].title : !waiting ? empty : "Press Spin to pick one"
         }
     }
 
@@ -335,6 +379,21 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         return img.complete && img.naturalWidth ? img : null
     }
 
+    // The size and middle of each slice, in radians. A slice on its way out shrinks to nothing.
+    function layout(out = dropping, t = dropT) {
+        const parts = wheel.map((m, i) => (i === out ? 1 - t : 1))
+        const sum = parts.reduce((a, b) => a + b, 0) || 1
+        let at = 0
+        const slices = parts.map((p) => {
+            const size = p / sum * TAU
+            at += size
+            return { size: size, mid: at - size / 2 }
+        })
+        const first = slices.length ? slices[0].mid : 0
+        slices.forEach((x) => { x.mid -= first }) // the first slice starts under the pointer
+        return slices
+    }
+
     function draw() {
         const css = $("stage").clientWidth
         if (!css) return
@@ -350,7 +409,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             c.fillStyle = "#17171b"; c.fill()
             turn(); return
         }
-        const step = TAU / wheel.length
+        const slices = layout()
         const hub = R * .22
         // Entrance: slices grow out of the middle one after another, starting at the pointer.
         const now = performance.now()
@@ -364,22 +423,24 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         c.textBaseline = "middle"
         c.textAlign = "right"
         c.imageSmoothingQuality = "high"
-        const wedge = () => {
+        const wedge = (size) => {
             c.beginPath()
-            if (wheel.length > 1) c.moveTo(0, 0)
-            c.arc(0, 0, R, -TAU / 4 - step / 2, -TAU / 4 + step / 2)
+            if (size < TAU - .001) c.moveTo(0, 0)
+            c.arc(0, 0, R, -TAU / 4 - size / 2, -TAU / 4 + size / 2)
             c.closePath()
         }
         wheel.forEach((m, i) => {
+            const step = slices[i].size
+            if (step < .0005) return
             const dim = winner >= 0 && winner !== i
             const img = coverOf(m)
             c.save()
-            c.rotate(i * step)   // each slice is drawn as if it were at the top
+            c.rotate(slices[i].mid)   // each slice is drawn as if it were at the top
             const g = grown(i)
             if (g <= 0) { c.restore(); return }
             c.globalAlpha = g
             c.scale(.35 + .65 * g, .35 + .65 * g)
-            wedge()
+            wedge(step)
             c.fillStyle = sliceColor(m.color, i); c.fill()
             c.clip()
             const fade = img ? (calm() ? 1 : Math.min(1, (now - (img.since || -Infinity)) / 260)) : 0
@@ -409,20 +470,21 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             if (dim) { c.fillStyle = "rgba(8,8,10,.72)"; c.fillRect(-R, -R, 2 * R, 2 * R) }
             c.restore()
         })
-        if (wheel.length > 1) wheel.forEach((m, i) => {
+        wheel.forEach((m, i) => {
+            if (slices[i].size < .0005 || slices[i].size > TAU - .001) return
             c.save()
-            c.rotate(i * step)
+            c.rotate(slices[i].mid)
             const g = grown(i)
             c.globalAlpha = g
             c.scale(.35 + .65 * g, .35 + .65 * g)
-            wedge()
+            wedge(slices[i].size)
             c.strokeStyle = "#0b0b0d"; c.lineWidth = 2; c.stroke()
             c.restore()
         })
         if (winner >= 0) {
             c.save()
-            c.rotate(winner * step)
-            wedge()
+            c.rotate(slices[winner].mid)
+            wedge(slices[winner].size)
             c.strokeStyle = "#9f92ff"; c.lineWidth = 4; c.lineJoin = "round"; c.stroke()
             c.restore()
         }
@@ -431,51 +493,84 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     }
     const turn = () => { $("wheel").style.transform = "rotate(" + rot + "rad)" }
 
-    // Slices are laid out from the top, where the pointer is, so angle 0 is where the winner lands.
+    const wrap = (a) => ((a % TAU) + TAU) % TAU
+    // Slices are laid out from the top, where the pointer is, so the winner lands at angle 0.
     function underPointer() {
-        const step = TAU / wheel.length
-        const a = ((-rot % TAU) + TAU) % TAU
-        return wheel[Math.round(a / step) % wheel.length]
+        const at = wrap(-rot)
+        const slices = layout()
+        for (let i = 0; i < slices.length; i++) {
+            const d = wrap(at - slices[i].mid + Math.PI) - Math.PI
+            if (Math.abs(d) <= slices[i].size / 2 + 1e-9) return i
+        }
+        return 0
     }
 
     // ---- Spinning ----
-    function spin() {
-        if (spinning || !pool.length) return
-        if (landed) buildWheel()
-        if (!wheel.length) return
-        const index = randInt(wheel.length)
-        const step = TAU / wheel.length
-        const from = ((rot % TAU) + TAU) % TAU
-        const still = calm()
-        const nudge = (Math.random() - .5) * step * .7
-        let travel = (-index * step + nudge - from) % TAU
-        if (travel < 0) travel += TAU
-        travel += still ? 0 : TAU * 6
-        const length = still ? 1 : 5200
-        const t0 = performance.now()
+    // Takes the dropped slice out for good, without the others visibly moving.
+    function settle() {
+        if (dropping < 0) return
+        if (dropping === 0 && wheel.length > 1) rot += layout(0, 1)[1].mid
+        wheel.splice(dropping, 1)
+        if (winner > dropping) winner--
+        dropping = -1
+        dropT = 0
+    }
+    // Turns the wheel until the slice at "index" is under the pointer.
+    function turnTo(index, length, turns) {
+        return new Promise((done) => {
+            const goal = layout(dropping, 1)[index]
+            const from = wrap(rot)
+            const nudge = (Math.random() - .5) * Math.min(goal.size, .9) * .7
+            const travel = wrap(nudge - goal.mid - from) + TAU * turns
+            const t0 = performance.now()
+            const frame = (now) => {
+                const p = skip ? 1 : Math.min(1, Math.max(0, (now - t0) / length))
+                if (dropping >= 0 && dropT < 1) {
+                    const d = skip ? 1 : Math.min(1, Math.max(0, (now - t0) / 380))
+                    dropT = 1 - Math.pow(1 - d, 3)
+                    draw()
+                }
+                rot = from + travel * (1 - Math.pow(1 - p, 4))
+                turn()
+                $("ticker").textContent = wheel[underPointer()].title
+                if (p < 1) requestAnimationFrame(frame)
+                else done()
+            }
+            requestAnimationFrame(frame)
+        })
+    }
+
+    async function spin() {
+        if (spinning || !data[S.type]) return
+        if (stale) buildWheel()
+        if (!slicesLeft()) {
+            if (fresh().length) buildWheel(true) // the wheel is used up, so deal the next one
+            return
+        }
         spinning = true
         skip = false
-        spunAt = t0
+        spunAt = performance.now()
+        if (S.avoidRecent) dropping = winner // the last title landed on comes off
+        dropT = 0
+        winner = -1
+        const open = wheel.map((m, i) => i).filter((i) => i !== dropping)
+        const index = open[randInt(open.length)]
         status()
-        const frame = (now) => {
-            const p = skip ? 1 : Math.min(1, Math.max(0, (now - t0) / length))
-            rot = from + travel * (1 - Math.pow(1 - p, 4))
-            turn()
-            $("ticker").textContent = underPointer().title
-            if (p < 1) return requestAnimationFrame(frame)
-            spinning = false
-            landed = true
-            winner = index
-            born = -Infinity
-            draw()
-            land(wheel[index])
-        }
-        requestAnimationFrame(frame)
+        draw()
+        await turnTo(index, calm() ? 1 : 5200, calm() ? 0 : 6)
+        winner = index
+        settle()
+        born = -Infinity
+        spinning = false
+        draw()
+        land(wheel[winner])
     }
 
     function land(m) {
-        history = [{ id: m.id, type: S.type, title: m.title, cover: m.cover }].concat(history.filter((h) => !(h.id === m.id && h.type === S.type))).slice(0, Rules.HISTORY_LIMIT)
-        webview.send("picked", history[0])
+        const pick = { id: m.id, type: S.type, title: m.title, cover: m.cover }
+        history = [pick].concat(history.filter((h) => !(h.id === m.id && h.type === S.type))).slice(0, Rules.HISTORY_LIMIT)
+        webview.send("picked", pick)
+        saveWheel()
         status()
         selected = m.id
         renderPicks(true)
@@ -525,7 +620,10 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         }
         const open = el("button", "btn main open-page", m ? Rules.openLabel(m, isManga()) : "Open")
         open.onclick = () => webview.send("open", { id: h.id, type: h.type })
-        actions.append(open)
+        const remove = el("button", "btn remove", "Remove")
+        remove.title = "Takes it off this list. It stays off the wheel until you clear."
+        remove.onclick = () => { if (!spinning) webview.send("removePick", { id: h.id, type: h.type }) }
+        actions.append(open, remove)
         info.append(actions)
         body.append(art, info)
         clip.append(body)
@@ -564,7 +662,8 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             if (t.scrollHeight <= t.clientHeight + 1) b.remove()
         })
         $("nopicks").hidden = mine.length > 0
-        $("tools").hidden = !mine.length
+        $("perPage").hidden = $("clear").hidden = !mine.length
+        renderPast()
         $("pager").hidden = pages < 2
         $("pageText").textContent = "Page " + (page + 1) + " of " + pages
         $("firstPage").disabled = $("prevPage").disabled = page === 0
@@ -576,6 +675,31 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         }
         select(selected)
     }
+    // ---- Past lists ----
+    let showPast = false
+    function renderPast() {
+        const mine = past.filter((p) => p.type === S.type)
+        if (!mine.length) showPast = false
+        $("pastToggle").hidden = !mine.length
+        $("pastToggle").textContent = showPast ? "Hide past lists" : "Past lists"
+        $("pastToggle").setAttribute("aria-expanded", String(showPast))
+        $("past").hidden = !showPast
+        $("past").replaceChildren(...mine.map((p) => {
+            const row = el("div", "old"), info = el("div", "name"), names = p.picks.slice().reverse().map((h) => h.title)
+            const when = new Date(p.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+            info.append(el("h3", "", when + " \u00b7 " + p.picks.length + (p.picks.length === 1 ? " pick" : " picks")), el("div", "facts", names.join(", ")))
+            const swap = el("button", "btn", "Switch to this"), drop = el("button", "link", "Delete")
+            swap.onclick = () => { if (!spinning) { showPast = false; webview.send("swapList", { id: p.id }) } }
+            drop.onclick = () => {
+                if (drop.textContent === "Delete") drop.textContent = "Really delete?"
+                else webview.send("deleteList", { id: p.id })
+            }
+            drop.onblur = () => { drop.textContent = "Delete" }
+            row.append(info, swap, drop)
+            return row
+        }))
+    }
+
     function showLatest() {
         const mine = myPicks()
         page = Math.ceil(mine.length / S.perPage) - 1
@@ -647,7 +771,9 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         remember()
         renderControls()
         renderSizes()
-        if (!spinning) buildWheel() // mid-spin, the next spin picks up the change
+        if (!spinning) return buildWheel()
+        stale = wheels[S.type] && wheels[S.type].signature !== signature() // the next spin picks up the change
+        status()
     }
 
     const loading = { ANIME: false, MANGA: false }
@@ -656,7 +782,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         loading[S.type] = true
         showLoading()
         if (!data[S.type]) {
-            pool = []; wheel = []
+            wheel = []; winner = dropping = -1
             draw(); status()
         }
         $("ticker").textContent = data[S.type] ? "Refreshing your list…" : "Loading your list…"
@@ -668,6 +794,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             if (spinning || S.type === b.dataset.type) return
             Rules.setType(S, b.dataset.type)
             showLatest()
+            wheel = []; winner = dropping = -1
             const cached = data[S.type]
             changed()
             showLoading()
@@ -693,7 +820,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         if (!spinning) spin()
         else if (performance.now() - spunAt > 400) skip = true // a double click on Spin shouldn't skip
     }
-    $("shuffle").onclick = () => { if (!spinning) buildWheel() }
+    $("shuffle").onclick = () => { if (!spinning) buildWheel(true) }
     $("refresh").onclick = () => { if (!spinning) request(true) }
     $("reset").onclick = () => { S = Object.assign(defaults(), { type: S.type, perPage: S.perPage, wheelSize: S.wheelSize }); changed() }
     const goTo = (n) => { page = n; renderPicks() }
@@ -710,7 +837,8 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             renderPicks()
         }
     })
-    $("clear").onclick = () => { history = history.filter((h) => h.type !== S.type); webview.send("clearHistory", { type: S.type }); renderPicks(); if (!spinning) buildWheel() }
+    $("clear").onclick = $("putBack").onclick = () => { if (!spinning) webview.send("clearPicks", { type: S.type }) }
+    $("pastToggle").onclick = () => { showPast = !showPast; renderPast() }
 
     // ---- Messages from the plugin ----
     webview.on("init", (raw) => {
@@ -718,6 +846,9 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         started = true
         const msg = JSON.parse(raw)
         history = msg.history || []
+        removed = msg.removed || []
+        past = msg.past || []
+        wheels = msg.wheels || {}
         S = Rules.restore(msg.settings)
         renderControls()
         renderSizes()
@@ -732,10 +863,22 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         Rules.setType(S, type) // stay on the tab that is open
         if (data[S.type]) changed()
     })
-    webview.on("cleared", () => {
-        history = []
-        renderPicks()
-        if (!spinning) buildWheel()
+    // Picks were cleared, removed or swapped, here or from the tray.
+    webview.on("lists", (raw) => {
+        const msg = JSON.parse(raw)
+        const had = selected
+        history = msg.history
+        removed = msg.removed
+        past = msg.past
+        if (msg.dealAgain) {
+            showLatest()
+            if (spinning) stale = true
+            else buildWheel(true)
+        } else {
+            renderPicks()
+            if (myPicks().some((h) => h.id === had)) select(had)
+            status()
+        }
     })
     webview.on("list", (raw) => {
         const msg = JSON.parse(raw)
