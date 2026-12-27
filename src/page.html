@@ -27,6 +27,7 @@ header { display: flex; align-items: center; gap: 16px; margin-bottom: 28px; }
 .seg button { padding: 5px 16px; border-radius: 6px; color: var(--muted); }
 .seg button[aria-pressed=true] { background: var(--fill); color: var(--text); }
 header .link { margin-left: auto; }
+header { flex-wrap: wrap; gap: 10px 16px; }
 .link { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
 .link:hover:not(:disabled) { color: var(--text); }
 
@@ -47,6 +48,41 @@ canvas { display: block; width: 100%; height: 100%; will-change: transform; }
 #spin:disabled { opacity: 1; background: #26262d; color: #9298a3; }
 .under { max-width: 560px; margin: 18px auto 0; text-align: center; }
 #ticker { font-size: 17px; font-weight: 600; min-height: 26px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Cards. Each one is laid out from the middle of the table and moved with a transform. */
+.stage.cards { aspect-ratio: auto; }
+.cards .clip, .cards .rim, .cards .pointer { display: none; }
+#table { position: relative; isolation: isolate; aspect-ratio: 1.22; }
+.cards #spin { position: relative; z-index: 1; inset: auto; display: block; margin: 14px auto 0; min-width: 148px; padding: 10px 26px; border-radius: 99px; font-size: 17px; line-height: 1.4; box-shadow: none; }
+.pc { --r: #8b909b; position: absolute; left: 50%; top: 50%; aspect-ratio: 2/3; perspective: 900px; container-type: inline-size; cursor: default; opacity: 1; transition: transform .45s cubic-bezier(.2,.8,.2,1), opacity .25s; }
+.pc:disabled { opacity: 1; }
+.pc.gone { opacity: 0; visibility: hidden; pointer-events: none; transition: transform .45s, opacity .25s, visibility .25s; }
+.still .pc, .still .pc * { transition: none !important; }
+.flip { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .55s cubic-bezier(.3,.7,.2,1); }
+.up .flip { transform: rotateY(180deg); }
+.choose .pc:not(.up) { cursor: pointer; }
+.choose .pc:not(:disabled):hover .flip, .choose .pc:focus-visible .flip { transform: translateY(-7%); transition-duration: .18s; }
+.back, .front { position: absolute; inset: 0; border-radius: 6cqw; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.back { display: grid; place-items: center; background: radial-gradient(circle at 50% 50%, #3a2c86, #17132e 72%); border: max(1px, 1cqw) solid #6d5fd8; box-shadow: 0 2px 8px rgba(0,0,0,.45); }
+.back::before { content: ""; position: absolute; inset: 5cqw; border: max(1px, .7cqw) solid rgba(179,168,255,.35); border-radius: 3.5cqw; }
+.back svg { width: 46%; stroke: #cfc8ff; }
+.front { transform: rotateY(180deg); background: #1b1b22; border: max(2px, 1.4cqw) solid var(--r); box-shadow: 0 0 9cqw -1cqw var(--r); }
+.front img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.label { position: absolute; inset: auto 0 0; padding: 22cqw 6cqw 6cqw; background: linear-gradient(transparent, rgba(8,8,12,.92) 55%); text-align: left; color: #fff; line-height: 1.25; }
+.label b { display: block; color: var(--r); font-size: clamp(10px, 6cqw, 15px); font-weight: 700; }
+.label span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: clamp(11px, 7.4cqw, 19px); font-weight: 650; overflow-wrap: anywhere; }
+.epic { --r: #b88cff; }
+.rare { --r: #5cb3ff; }
+.legendary { --r: #ffc64a; }
+.legendary .front::after { content: ""; position: absolute; inset: -20% -60%; background: linear-gradient(105deg, transparent 42%, rgba(255,244,205,.6) 50%, transparent 58%); transform: translateX(-70%); }
+.legendary.up .front::after { animation: shine 1.1s .35s ease-out 2; }
+.hint .back { animation: hint .5s ease-in-out both; }
+.slot { position: absolute; left: 50%; top: 50%; width: 36%; aspect-ratio: 2/3; transform: translate(-50%, -50%); border: 1px dashed var(--line); border-radius: 12px; }
+@keyframes shine { to { transform: translateX(70%); } }
+@keyframes hint { 40%, 100% { box-shadow: 0 0 14cqw var(--r); border-color: var(--r); } }
+#rarities { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; margin-top: 10px; font-size: 13px; }
+#rarities b { color: var(--r); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .pc, .pc * , .pc *::after { animation: none !important; transition: none !important; } }
 
 #sizeRow { justify-content: center; margin-top: 12px; }
 .icon { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); }
@@ -175,6 +211,9 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         <div class="seg" id="types" role="group" aria-label="Media type">
             <button data-type="ANIME">Anime</button><button data-type="MANGA">Manga</button>
         </div>
+        <div class="seg" id="styles" role="group" aria-label="How to pick">
+            <button data-style="wheel">Wheel</button><button data-style="cards">Cards</button>
+        </div>
         <button class="link" id="refresh">Refresh list</button>
     </header>
     <main>
@@ -183,12 +222,14 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
                 <div class="clip"><canvas id="wheel" aria-hidden="true"></canvas></div>
                 <div class="rim"></div>
                 <div class="pointer"></div>
+                <div id="table" hidden></div>
                 <button id="spin" disabled>Spin</button>
             </div>
             <div class="under">
                 <div id="ticker">Loading your list…</div>
                 <div class="count muted"><span id="count"></span> <button class="link" id="shuffle" hidden>Shuffle</button> <button class="link" id="putBack" hidden>Put them back</button></div>
-                <div class="tools" id="sizeRow"><span class="muted">Spins</span><div class="seg" id="pullSizes" role="group" aria-label="How many titles to spin for"></div><span class="muted">On the wheel</span><div class="seg" id="wheelSizes" role="group" aria-label="How many titles go on the wheel"></div><button class="icon" id="sound" title="Sound"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="on" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="off" d="m16 9 6 6M22 9l-6 6"/></svg></button></div>
+                <div class="tools" id="sizeRow"><span class="muted" id="pullLabel">Spins</span><div class="seg" id="pullSizes" role="group" aria-label="How many titles to spin for"></div><span class="muted" id="sizeLabel">On the wheel</span><div class="seg" id="wheelSizes" role="group" aria-label="How many titles go on the wheel"></div><button class="icon" id="sound" title="Sound"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="on" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="off" d="m16 9 6 6M22 9l-6 6"/></svg></button></div>
+                <div id="rarities" class="muted" hidden></div>
             </div>
         </div>
         <div id="picksBox">
@@ -299,6 +340,8 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     let winner = -1         // slice to highlight after a spin
     let started = false
 
+    const cardsOn = () => S.style === "cards"
+    const say = (wheelText, cardText) => (cardsOn() ? cardText : wheelText)
     const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
     // ---- Fair random numbers ----
@@ -344,6 +387,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         }
         saveWheel()
         draw()
+        showDeck()
         status()
     }
 
@@ -352,23 +396,24 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         const waiting = fresh().length
         const left = slicesLeft()
         const all = loaded && !waiting && Rules.matching(data[S.type], S).length > 0 // everything has been landed on
-        const button = spinning ? "Skip" : left || stale || !waiting ? "Spin" : "New wheel"
+        const button = spinning ? "Skip" : left || stale || !waiting ? say("Spin", "Draw") : say("New wheel", "New deck")
         $("spin").disabled = !spinning && !waiting
         $("spin").textContent = button
         $("spin").classList.toggle("skip", spinning)
         $("spin").classList.toggle("long", button === "New wheel")
+        document.querySelectorAll("#types button, #styles button").forEach((b) => { b.disabled = spinning })
         $("shuffle").hidden = waiting <= left || !left
         $("shuffle").disabled = spinning
         $("clear").disabled = $("pastToggle").disabled = spinning
         $("putBack").hidden = spinning || !all
-        $("count").textContent = !loaded ? "" : stale ? "Your next spin uses the new options."
+        $("count").textContent = !loaded ? "" : stale ? say("Your next spin", "Your next draw") + " uses the new options."
             : all ? "That's everything that matches." : !waiting ? ""
-            : !left ? "Wheel finished. " + waiting + " more waiting."
+            : !left ? say("Wheel", "Deck") + " finished. " + waiting + " more waiting."
             : waiting > left ? left + " of " + waiting + " titles" : left + (left === 1 ? " title" : " titles")
         if (!spinning && loaded) {
             const empty = !data[S.type].length ? "Your " + S.type.toLowerCase() + " list is empty."
                 : !S.lists.length ? "Pick at least one list." : all ? "You've landed on them all" : "Nothing matches. Loosen a filter or pick another list."
-            $("ticker").textContent = winner >= 0 ? wheel[winner].title : !waiting ? empty : "Press Spin to pick " + (Math.min(S.pulls, waiting) > 1 ? Math.min(S.pulls, waiting) : "one")
+            $("ticker").textContent = winner >= 0 ? wheel[winner].title : !waiting ? empty : "Press " + say("Spin", "Draw") + " to pick " + (Math.min(S.pulls, waiting) > 1 ? Math.min(S.pulls, waiting) : "one")
         }
     }
 
@@ -565,6 +610,233 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         beep(990, 985, .35, .07, .09)
     }
 
+    // ---- Cards ----
+    // The same draw as the wheel, shown as a deck. Which card gets clicked is only for show:
+    // what's on it is drawn when it's turned over, with the same odds as a spin.
+    const RARITIES = [
+        { id: "legendary", name: "Legendary", from: 85 },
+        { id: "epic", name: "Epic", from: 78 },
+        { id: "rare", name: "Rare", from: 70 },
+        { id: "common", name: "Common", from: 0 },
+    ]
+    const rarity = (m) => RARITIES.find((x) => (m.score || 0) >= x.from)
+    const BACK = '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 3v7M12 14v7M3 12h7M14 12h7"/></svg>'
+    let table = []          // cards on the table
+    let shape = "deck"      // how they are arranged: deck, fan, grid or one
+    let chosen = 0
+    let choose = null       // set while waiting for a card to be clicked
+    let wake = null         // ends the current wait early
+
+    // Waits, unless Skip is pressed.
+    const hold = (ms) => new Promise((done) => {
+        if (skip || calm()) return done()
+        const end = () => { clearTimeout(timer); wake = null; done() }
+        const timer = setTimeout(end, ms)
+        wake = end
+    })
+    function newCard() {
+        const node = el("button", "pc"), inner = el("span", "flip"), back = el("span", "back")
+        node.type = "button"
+        node.disabled = true
+        node.setAttribute("aria-label", "Face-down card")
+        back.innerHTML = BACK
+        inner.append(back)
+        node.append(inner)
+        const card = { node: node, m: null }
+        node.onclick = () => {
+            if (choose) return choose(table.indexOf(card))
+            if (!card.m || !card.node.classList.contains("up")) return
+            if ([...$("picks").children].some((c) => Number(c.dataset.id) === card.m.id)) select(card.m.id)
+        }
+        return card
+    }
+    // The biggest cards that fit "n" of them on the table.
+    function gridFor(n, W, H) {
+        const gap = Math.max(6, W * .02)
+        let best = null
+        for (let cols = 1; cols <= n; cols++) {
+            const rows = Math.ceil(n / cols)
+            const w = Math.min((W - gap * (cols - 1)) / cols, (H - gap * (rows - 1)) / rows / 1.5)
+            if (!best || w > best.w) best = { cols: cols, rows: rows, w: w, gap: gap }
+        }
+        return best
+    }
+    // Moves every card to its place. "still" skips the movement.
+    function arrange(next, still, wait = 0) {
+        shape = next
+        const box = $("table"), W = box.clientWidth, H = box.clientHeight
+        if (!W || !table.length) return
+        box.classList.toggle("still", !!still)
+        const n = table.length, deckW = W * .36
+        const grid = shape === "grid" || shape === "gridDeck" ? gridFor(n, W, H) : null
+        const full = shape === "deck" ? deckW : grid ? grid.w : W * .5 // real width, so text stays sharp
+        table.forEach((card, i) => {
+            let x = 0, y = 0, turn = 0, size = full, gone = false
+            if (shape === "deck" || shape === "gridDeck" || shape === "oneDeck") {
+                const up = Math.min(i, 7)
+                x = -up * W * .003
+                y = -up * W * .004
+                size = deckW
+            } else if (shape === "fan") {
+                turn = (i - (n - 1) / 2) * 8
+                const a = turn * Math.PI / 180
+                x = Math.sin(a) * W * .86
+                y = (1 - Math.cos(a)) * W * .86 - H * .04
+                size = W * .23
+            } else if (shape === "grid") {
+                const row = Math.floor(i / grid.cols)
+                const inRow = row === grid.rows - 1 ? n - row * grid.cols : grid.cols
+                x = (i % grid.cols - (inRow - 1) / 2) * (grid.w + grid.gap)
+                y = (row - (grid.rows - 1) / 2) * (grid.w * 1.5 + grid.gap)
+            } else if (i !== chosen) { // one card in the middle, and the rest leave
+                gone = true
+                y = H * .3
+                x = (i - chosen) * W * .1
+                size = W * .23
+            }
+            card.node.style.width = full + "px"
+            card.node.style.zIndex = shape === "one" && i === chosen ? 99 : i + 1
+            card.node.style.transitionDelay = still ? "" : i * wait + "ms"
+            card.node.style.transform = "translate(-50%, -50%) translate(" + x + "px," + y + "px) rotate(" + turn + "deg) scale(" + size / full + ")"
+            card.node.classList.toggle("gone", gone)
+        })
+        if (still) {
+            box.getBoundingClientRect()
+            box.classList.remove("still")
+        }
+    }
+    // Puts "n" face-down cards on the table as a deck.
+    function stack(n, as) {
+        table = Array.from({ length: n }, newCard)
+        const slot = el("div", "slot")
+        $("table").replaceChildren(...(n ? table.map((c) => c.node) : [slot]))
+        arrange(as || "deck", true)
+    }
+    function showDeck() {
+        if (!cardsOn()) return
+        stack(Math.min(slicesLeft(), 8))
+        if (born > performance.now() - 50) table.forEach((c, i) => c.node.animate([{ opacity: 0, translate: "0 -40px" }, {}], { duration: 260, delay: i * 45, fill: "backwards", easing: "ease-out" }))
+    }
+    async function shuffleDeck() {
+        if (calm()) return
+        for (let k = 0; k < 2 && !skip; k++) {
+            table.forEach((c, i) => c.node.animate([{}, { translate: (i % 2 ? 58 : -58) + "% 0", rotate: (i % 2 ? 7 : -7) + "deg" }, {}], { duration: 330, delay: i * 14, easing: "ease-in-out" }))
+            tick()
+            await hold(390)
+        }
+    }
+    // Shows the deck, shuffles it, then fans it out for one card or deals several.
+    async function layOut(total) {
+        $("ticker").textContent = "Shuffling\u2026"
+        const n = total > 1 ? total : Math.min(7, wheel.filter((m, i) => !(i === winner && S.avoidRecent)).length)
+        if (shape !== "deck") { // clear away the last draw first
+            table.forEach((c) => c.node.classList.add("gone"))
+            await hold(220)
+        }
+        chosen = 0
+        stack(n, total > 1 ? "gridDeck" : "oneDeck")
+        if (!calm() && !skip) table.forEach((c) => c.node.animate([{ opacity: 0 }, {}], { duration: 160 }))
+        await hold(420) // so the deck is seen before it moves
+        await shuffleDeck()
+        if (total > 1) {
+            $("ticker").textContent = "Dealing\u2026"
+            arrange("grid", skip, 70)
+            for (let i = 0; i < n && !skip; i++) { tick(); await hold(70) }
+            await hold(450)
+            return
+        }
+        arrange("fan", skip)
+        await hold(300)
+        if (skip) return
+        $("ticker").textContent = "Pick a card"
+        $("table").classList.add("choose")
+        table.forEach((c, i) => {
+            c.node.disabled = false
+            c.node.setAttribute("aria-label", "Card " + (i + 1) + " of " + n)
+        })
+        await new Promise((done) => {
+            choose = (i) => { chosen = i; done() }
+            wake = () => { chosen = Math.floor(random() * n); done() } // Skip picks one for you
+        })
+        choose = wake = null
+        $("table").classList.remove("choose")
+        table.forEach((c) => { c.node.disabled = true })
+    }
+    // Puts a title on a card. It isn't visible until the card is turned over.
+    function print(card, m) {
+        const kind = rarity(m)
+        const front = el("span", "front"), text = el("span", "label")
+        if (m.cover) front.append(picture(m.cover))
+        text.append(el("b", "", kind.name), el("span", "", m.title))
+        front.append(text)
+        card.m = m
+        card.node.classList.add(kind.id)
+        card.node.firstChild.append(front)
+        return front.querySelector("img")
+    }
+    function turnOver(card) {
+        card.node.classList.remove("hint")
+        card.node.classList.add("up")
+        card.node.disabled = false
+        card.node.setAttribute("aria-label", rarity(card.m).name + ": " + card.m.title)
+    }
+    async function flip(i, m, total) {
+        const card = table[total > 1 ? i : chosen]
+        const img = print(card, m)
+        if (img) await Promise.race([img.decode().catch(() => {}), hold(600)]) // so it doesn't turn over blank
+        if (total === 1) {
+            arrange("one", skip)
+            await hold(420)
+        }
+        const kind = rarity(m).id
+        if (!skip && (kind === "legendary" || kind === "epic")) { // a hint of what's coming
+            card.node.classList.add("hint")
+            await hold(kind === "legendary" ? 700 : 380)
+        }
+        tick()
+        turnOver(card)
+        $("ticker").textContent = m.title
+        await hold(total > 1 ? 420 : 600)
+    }
+    // After Skip, turns over whatever is still face down, all together.
+    async function flipRest(run) {
+        arrange(run.length > 1 ? "grid" : "one", false)
+        const rest = run.map((m, i) => ({ m: m, card: table[run.length > 1 ? i : chosen] })).filter((x) => !x.card.node.classList.contains("up"))
+        rest.forEach((x) => { if (!x.card.m) print(x.card, x.m) })
+        if (rest.length) $("table").getBoundingClientRect()
+        rest.forEach((x) => turnOver(x.card))
+        table.forEach((c) => { c.node.disabled = !c.m })
+    }
+    // Switches the page between the wheel and the deck.
+    function showStyle() {
+        const on = cardsOn()
+        document.querySelectorAll("#styles button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.style === S.style)))
+        $("stage").classList.toggle("cards", on)
+        $("table").hidden = $("rarities").hidden = !on
+        $("pullLabel").textContent = say("Spins", "Draws")
+        $("sizeLabel").textContent = say("On the wheel", "In the deck")
+        $("pullSizes").setAttribute("aria-label", "How many titles to " + say("spin for", "draw"))
+        $("wheelSizes").setAttribute("aria-label", "How many titles go " + say("on the wheel", "in the deck"))
+        $("clear").title = "Starts a new list and puts everything back " + say("on the wheel", "in the deck") + ". This list is kept under Past lists."
+    }
+    $("rarities").replaceChildren(...RARITIES.map((x) => {
+        const item = el("span", x.id === "common" ? "" : x.id)
+        item.append(el("b", "", x.name), x.from ? " " + x.from + "+" : "")
+        return item
+    }))
+    document.querySelectorAll("#styles button").forEach((b) => {
+        b.onclick = () => {
+            if (spinning || S.style === b.dataset.style) return
+            S.style = b.dataset.style
+            remember()
+            showStyle()
+            draw()
+            showDeck()
+            status()
+            renderPicks()
+        }
+    })
+
     // ---- Spinning ----
     // Takes the dropped slice out for good, without the others visibly moving.
     function settle() {
@@ -623,6 +895,11 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         pull = total > 1 ? [] : null
         if (pull) { selected = null; renderPicks() }
         let batch = []
+        const cards = cardsOn()
+        if (cards) {
+            status()
+            await layOut(total)
+        }
         for (let i = 0; i < total; i++) {
             if (drops) dropping = winner
             dropT = 0
@@ -637,25 +914,31 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             }
             const index = wheel.indexOf(Rules.draw(open.map((k) => wheel[k]), 1, odds, random)[0])
             const jump = skip
-            if (!jump) {
+            if (cards) {
+                if (!jump) {
+                    status()
+                    await flip(i, wheel[index], total)
+                }
+            } else if (!jump) {
                 status()
                 draw()
                 await turnTo(index, calm() ? 1 : i ? 800 : 5200, calm() ? 0 : i ? 1 : 6)
             }
             winner = index
             settle()
-            if (jump) rot = -layout()[winner].mid
+            if (jump || cards) rot = -layout()[winner].mid
             born = -Infinity
             run.push(wheel[winner])
             batch.push(wheel[winner])
             const last = i === total - 1
+            if (last && cards) await flipRest(run)
             if (last) spinning = false
             if (last || !skip) {
                 draw()
                 land(batch, run, last)
                 batch = []
             }
-            if (!last && !skip) await pause(120)
+            if (!last && !skip) await (cards ? hold(rarity(run[i]).id === "legendary" ? 650 : 160) : pause(120))
         }
     }
 
@@ -768,7 +1051,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             if (t.scrollHeight <= t.clientHeight + 1) b.remove()
         })
         $("nopicks").hidden = list.length > 0
-        $("nopicks").textContent = pull && spinning ? "Spinning for " + Math.min(S.pulls, fresh().length) + "\u2026" : "Nothing picked yet. Press Spin and your picks will line up here."
+        $("nopicks").textContent = pull && spinning ? say("Spinning for ", "Drawing ") + Math.min(S.pulls, fresh().length) + "\u2026" : "Nothing picked yet. Press " + say("Spin", "Draw") + " and your picks will line up here."
         $("pullBar").hidden = !pull || spinning || !list.length
         $("pullText").textContent = pull ? "Your " + list.length + " new picks" : ""
         $("wholeList").hidden = mine.length <= list.length
@@ -997,7 +1280,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         showLoading()
         if (!data[S.type]) {
             wheel = []; winner = dropping = -1
-            draw(); status()
+            draw(); showDeck(); status()
         }
         $("ticker").textContent = data[S.type] ? "Refreshing your list…" : "Loading your list…"
         webview.send("load", { type: S.type, fresh: !!fresh })
@@ -1033,7 +1316,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     CHECKS.forEach((k) => { $(k).onchange = () => { S[k] = $(k).checked; changed() } })
     $("spin").onclick = () => {
         if (!spinning) { wakeSound(); spin() }
-        else if (performance.now() - spunAt > 400) skip = true // a double click on Spin shouldn't skip
+        else if (performance.now() - spunAt > 400) { skip = true; if (wake) wake() } // a double click on Spin shouldn't skip
     }
     $("shuffle").onclick = () => { if (!spinning) buildWheel(true) }
     $("refresh").onclick = () => { if (!spinning) request(true) }
@@ -1076,6 +1359,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         S = Rules.restore(msg.settings)
         renderControls()
         renderSizes()
+        showStyle()
         renderPresets()
         showLatest()
         request(false)
@@ -1123,7 +1407,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     let width = 0
     new ResizeObserver(() => {
         const w = $("stage").clientWidth
-        if (w !== width) { width = w; draw() }
+        if (w !== width) { width = w; draw(); if (cardsOn()) arrange(shape, true) }
     }).observe($("stage"))
 
     renderControls()
