@@ -4,7 +4,7 @@
 
 A [Seanime](https://seanime.app) plugin that picks your next anime or manga from your AniList lists. Inspired by [spin.moe](https://spin.moe).
 
-![The Spin page, showing the wheel and options on the left and numbered picks on the right](images/wheel.png)
+![The Spin page, showing the wheel with options on both sides and numbered picks below](images/wheel.png)
 
 *The covers in these screenshots are placeholders.*
 

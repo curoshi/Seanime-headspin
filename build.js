@@ -10,7 +10,7 @@ const payload = read("plugin.js").replace("__RULES__", () => rules).replace("__I
 fs.writeFileSync(path.join(__dirname, "spin-wheel.json"), JSON.stringify({
     id: "spin-wheel",
     name: "Headspin",
-    version: "1.6.1",
+    version: "1.7.0",
     manifestURI: "https://raw.githubusercontent.com/curoshi/headspin/main/spin-wheel.json",
     language: "javascript",
     type: "plugin",
