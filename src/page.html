@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="dark">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root {
+    color-scheme: dark;
+    --text: #e5e7eb; --muted: #9298a3; --line: rgba(255,255,255,.12); --fill: rgba(255,255,255,.06);
+    --brand: #9f92ff; --brand-solid: #6152df; --brand-fill: rgba(97,82,223,.28); --bad: #f2a0a0;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { background: transparent; }
+body { margin: 0; color: var(--text); font: 14px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+#app { max-width: 1240px; margin: 0 auto; padding: 28px 28px 56px; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; padding: 0; }
+button:disabled { cursor: default; opacity: .45; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+h2 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
+.muted { color: var(--muted); }
+
+header { display: flex; align-items: center; gap: 16px; margin-bottom: 28px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
+.seg button { padding: 5px 16px; border-radius: 6px; color: var(--muted); }
+.seg button[aria-pressed=true] { background: var(--fill); color: var(--text); }
+header .link { margin-left: auto; }
+.link { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
+.link:hover:not(:disabled) { color: var(--text); }
+
+main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: start; }
+.stage { position: relative; width: 100%; max-width: 500px; aspect-ratio: 1; margin: 0 auto; }
+canvas { display: block; width: 100%; height: 100%; will-change: transform; }
+.clip { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; }
+.rim { position: absolute; inset: 0; border-radius: 50%; border: 5px solid #1b1b20; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1), 0 0 0 1px rgba(255,255,255,.1); pointer-events: none; }
+.pointer { position: absolute; top: -13px; left: 50%; width: 28px; height: 32px; margin-left: -14px; background: #fff; filter: drop-shadow(0 1px 3px rgba(0,0,0,.7)); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+#spin { position: absolute; inset: 39%; border-radius: 50%; background: var(--brand-solid); color: #fff; font-weight: 650; font-size: 20px; box-shadow: 0 0 0 6px #1b1b20, 0 0 0 7px rgba(255,255,255,.1); transition: background .15s; }
+#spin:hover:not(:disabled) { background: #7263ee; }
+#spin:disabled { opacity: 1; background: #26262d; color: #9298a3; }
+.under { max-width: 500px; margin: 18px auto 24px; text-align: center; }
+#ticker { font-size: 17px; font-weight: 600; min-height: 26px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+#picksHead { margin-bottom: 12px; }
+#picks { display: grid; gap: 10px; }
+#nopicks { border: 1px dashed var(--line); border-radius: 14px; padding: 36px 20px; text-align: center; }
+.pick { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: #101013; }
+.banner { position: absolute; inset: 0 0 auto; height: 120px; background-position: center; background-size: cover; opacity: .5; -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent); }
+.num { position: absolute; top: 8px; right: 16px; font-size: 38px; line-height: 1; font-weight: 800; color: rgba(255,255,255,.4); font-variant-numeric: tabular-nums; text-shadow: 0 1px 6px rgba(0,0,0,.6); }
+.pick:first-child { border-color: rgba(143,125,255,.6); }
+.pick:first-child .num { color: #b3a8ff; }
+.body { position: relative; display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 16px; padding: 16px; }
+.pick:first-child .body { grid-template-columns: 132px minmax(0, 1fr); gap: 20px; padding: 48px 20px 20px; }
+.pick:first-child .banner { height: 150px; }
+.pick img, .noimg { display: block; width: 100%; aspect-ratio: 2/3; object-fit: cover; border-radius: 8px; background: #1f1f25; }
+.pick h3 { font-size: 17px; line-height: 1.25; font-weight: 650; margin: 0 48px 4px 0; overflow-wrap: anywhere; text-shadow: 0 1px 8px rgba(0,0,0,.7); }
+.pick:first-child h3 { font-size: 23px; margin-right: 0; }
+.facts { color: #c3c7cf; }
+.synopsis { margin: 8px 0 0; white-space: pre-line; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: #c3c7cf; }
+.pick:first-child .synopsis { -webkit-line-clamp: 4; }
+.synopsis.open, .pick:first-child .synopsis.open { display: block; }
+#morePicks { margin: 12px auto 0; display: block; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.btn { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); }
+.btn:hover:not(:disabled) { background: var(--fill); }
+.btn.main { background: var(--brand-solid); color: #fff; border-color: transparent; font-weight: 600; }
+.btn.main:hover:not(:disabled) { background: #7263ee; }
+
+.card { border: 1px solid var(--line); border-radius: 14px; background: rgba(255,255,255,.03); padding: 14px 16px 16px; margin-bottom: 10px; }
+h2, summary { font-size: 15px; font-weight: 650; }
+.card h2 { margin: 0 0 10px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.chips.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.chips.five { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.fold { display: grid; gap: 18px; margin-top: 14px; }
+.short { max-width: 240px; }
+summary { cursor: pointer; display: flex; justify-content: space-between; align-items: center; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+[open] > summary::after { transform: rotate(225deg); margin-top: 4px; }
+
+#genreSummary, #genreHint { display: block; font-weight: 400; font-size: 14px; }
+#genreSummary { color: var(--text); }
+#active { color: var(--brand); margin-left: 8px; font-weight: 500; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { padding: 5px 12px; border: 1px solid var(--line); border-radius: 99px; background: var(--fill); color: #d3d6dc; font-weight: 500; }
+.grid .chip, .five .chip { padding: 6px 4px; }
+.chip:hover { background: rgba(255,255,255,.11); }
+.chip[aria-pressed=true], .chip.yes { background: linear-gradient(90deg, #5b3fd6, #3a2a8c); border-color: #8f7dff; color: #fff; }
+#lists .chip[aria-pressed=true]::before { content: "\2713  "; white-space: pre; }
+.chip.no { border-color: var(--bad); color: var(--bad); text-decoration: line-through; }
+.range { display: flex; align-items: center; gap: 6px; }
+.range input { width: 100%; min-width: 0; background: var(--fill); border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; appearance: textfield; -moz-appearance: textfield; }
+.range input::-webkit-inner-spin-button { appearance: none; }
+.checks { display: grid; gap: 7px; }
+.checks label { display: flex; gap: 9px; align-items: center; cursor: pointer; }
+.checks input { accent-color: #7d6ef0; width: 15px; height: 15px; margin: 0; }
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+
+@media (max-width: 860px) {
+    #app { padding: 16px 20px 40px; }
+    main { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+    main > div { display: contents; }
+    .under { width: 100%; margin-bottom: 24px; }
+    #picksBox { order: 1; margin-bottom: 24px; }
+    #options { order: 2; }
+    #spin { font-size: 16px; }
+}
+@media (max-width: 480px) {
+    .body, .pick:first-child .body { grid-template-columns: 92px minmax(0, 1fr); gap: 14px; padding: 14px; }
+    .pick:first-child .body { padding-top: 40px; }
+    .chips.five { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #modes.grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .range { gap: 3px; }
+    .range input { padding: 5px; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+    <header>
+        <div class="seg" id="types" role="group" aria-label="Media type">
+            <button data-type="ANIME">Anime</button><button data-type="MANGA">Manga</button>
+        </div>
+        <button class="link" id="refresh">Refresh list</button>
+    </header>
+    <main>
+        <div>
+            <div class="stage" id="stage">
+                <div class="clip"><canvas id="wheel" aria-hidden="true"></canvas></div>
+                <div class="rim"></div>
+                <div class="pointer"></div>
+                <button id="spin" disabled>Spin</button>
+            </div>
+            <div class="under">
+                <div id="ticker">Loading your list…</div>
+                <div class="count muted"><span id="count"></span> <button class="link" id="shuffle" hidden>Shuffle</button></div>
+            </div>
+            <div id="options">
+            <section class="card"><div class="head"><h2>Lists</h2><span class="muted">Select multiple</span></div><div class="chips grid" id="lists"></div></section>
+            <section class="card"><div class="head"><h2>Mode</h2><span class="muted" id="modehint"></span></div><div class="chips grid" id="modes"></div></section>
+            <section class="card" id="seasonBox"><h2>Season</h2><div class="chips five" id="seasons"></div></section>
+            <div class="pair">
+                <section class="card"><h2>Score range</h2><div class="range"><input type="number" id="scoreMin" aria-label="Lowest score" placeholder="0"><span class="muted">to</span><input type="number" id="scoreMax" aria-label="Highest score" placeholder="100"></div></section>
+                <section class="card"><h2>Year range</h2><div class="range"><input type="number" id="yearMin" aria-label="Earliest year" placeholder="Any"><span class="muted">to</span><input type="number" id="yearMax" aria-label="Latest year" placeholder="Any"></div></section>
+            </div>
+            <details class="card" id="genreBox"><summary><span>Genres<span class="muted" id="genreSummary"></span><span class="muted" id="genreHint">Click a genre once to require it, twice to exclude it.</span></span></summary>
+                <div class="fold"><div class="chips" id="genres"></div></div>
+            </details>
+            <details class="card" id="advanced"><summary><span>Advanced<span id="active"></span></span></summary>
+                <div class="fold">
+                    <div><h2>Format</h2><div class="chips" id="formats"></div></div>
+                    <div><h2 id="lengthLabel">Episodes</h2><div class="range short"><input type="number" id="lenMin" aria-label="Fewest" placeholder="Any"><span class="muted">to</span><input type="number" id="lenMax" aria-label="Most" placeholder="Any"></div></div>
+                    <div class="checks" id="checks"></div>
+                    <div><button class="link" id="reset">Reset all options</button></div>
+                </div>
+            </details>
+            </div>
+        </div>
+        <div id="picksBox">
+            <div class="head" id="picksHead"><h2>Your picks</h2><button class="link" id="clear" hidden>Clear</button></div>
+            <div id="picks" aria-live="polite"></div>
+            <div id="nopicks" class="muted">Nothing picked yet. Press Spin and your picks will stack up here.</div>
+            <button class="link" id="morePicks" hidden></button>
+        </div>
+    </main>
+</div>
+<script>
+(function () {
+    "use strict"
+    const $ = (id) => document.getElementById(id)
+    const TAU = Math.PI * 2
+
+    __RULES__
+
+    const { left, leftMinutes, thisYear, defaults, toggle } = Rules
+    const LISTS = Rules.lists
+    const FORMATS = Rules.formats
+    const isManga = () => S.type === "MANGA"
+
+    const MODES = [
+        { id: "any", name: "Anything", hint: () => "Every title that passes your filters." },
+        { id: "surprise", name: "Surprise me", hint: () => "Well-liked titles you haven't started, scored 75 or higher." },
+        { id: "high", name: "Highly rated", hint: () => "Scored 80 or higher." },
+        { id: "low", name: "Poorly rated", hint: () => "Scored below 60." },
+        { id: "quick", name: () => isManga() ? "Quick read" : "Quick watch", hint: () => isManga() ? "15 chapters or fewer left." : "Two and a half hours or less left." },
+        { id: "weekend", name: () => isManga() ? "Weekend read" : "Weekend watch", hint: () => isManga() ? "16 to 80 chapters left." : "Between 2.5 and 12 hours left." },
+        { id: "long", name: "Long journey", hint: () => isManga() ? "More than 80 chapters left." : "More than 12 hours left." },
+        { id: "almost", name: "Almost finished", hint: () => "Started, with a quarter or less to go." },
+        { id: "new", name: "Newest", hint: () => "Released in " + (thisYear - 1) + " or later." },
+        { id: "90s", name: "90s classics", hint: () => "From 1990 to 1999, scored 70 or higher." },
+        { id: "00s", name: "2000s classics", hint: () => "From 2000 to 2009, scored 70 or higher." },
+        { id: "dusty", name: "Gathering dust", hint: () => "On your list for over a year." },
+    ]
+    const label = (x) => (typeof x === "function" ? x() : x)
+
+    const NUMBERS = ["scoreMin", "scoreMax", "yearMin", "yearMax", "lenMin", "lenMax"]
+    const CHECKS = Rules.checks.map((c) => c[0])
+
+    let S = defaults()
+    let history = []
+    const data = { ANIME: null, MANGA: null }
+    let wheel = []          // titles drawn on the wheel
+    let pool = []           // every title that matches
+    let rot = 0
+    let spinning = false
+    let landed = false      // the current wheel has already been spun
+    let allPicks = false
+    let winner = -1         // slice to highlight after a spin
+    let started = false
+
+    // ---- Fair random numbers ----
+    function randInt(n) {
+        const limit = Math.floor(4294967296 / n) * n
+        const buf = new Uint32Array(1)
+        do { crypto.getRandomValues(buf) } while (buf[0] >= limit)
+        return buf[0] % n
+    }
+    function sample(list, n) {
+        const a = list.slice()
+        for (let i = 0; i < Math.min(n, a.length); i++) {
+            const j = i + randInt(a.length - i)
+            const t = a[i]; a[i] = a[j]; a[j] = t
+        }
+        return a.slice(0, n)
+    }
+
+    const maxSlices = () => ($("stage").clientWidth < 440 ? 14 : 20)
+
+    function buildWheel() {
+        pool = Rules.pool(data[S.type] || [], S, history)
+        wheel = sample(pool, maxSlices())
+        landed = false
+        winner = -1
+        draw()
+        status()
+    }
+
+    function status() {
+        const loaded = data[S.type] !== null
+        $("spin").disabled = spinning || !pool.length
+        $("shuffle").hidden = pool.length <= wheel.length
+        $("shuffle").disabled = spinning
+        $("count").textContent = !pool.length ? "" : pool.length > wheel.length ? wheel.length + " of " + pool.length + " titles" : pool.length + (pool.length === 1 ? " title" : " titles")
+        if (!spinning && loaded) {
+            const empty = !data[S.type].length ? "Your " + S.type.toLowerCase() + " list is empty."
+                : !S.lists.length ? "Pick at least one list." : "Nothing matches. Loosen a filter or pick another list."
+            $("ticker").textContent = !pool.length ? empty : winner >= 0 ? wheel[winner].title : "Press Spin to pick one"
+        }
+    }
+
+    // ---- Drawing ----
+    function sliceColor(hex, i) {
+        const m = /^#([0-9a-f]{6})$/i.exec(hex || "")
+        if (!m) return i % 2 ? "#26262d" : "#1f1f25"
+        const v = parseInt(m[1], 16)
+        const r = (v >> 16) / 255, g = ((v >> 8) & 255) / 255, b = (v & 255) / 255
+        const hi = Math.max(r, g, b), lo = Math.min(r, g, b), d = hi - lo
+        let h = 0
+        if (d) h = hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4
+        const l = (hi + lo) / 2
+        const s = d ? d / (1 - Math.abs(2 * l - 1)) : 0
+        return "hsl(" + Math.round(h * 60) + " " + Math.round(Math.min(s, .38) * 100) + "% " + (i % 2 ? 24 : 29) + "%)"
+    }
+
+    // Cover art, loaded once and drawn as it arrives.
+    const covers = new Map()
+    let redraw = 0
+    function coverOf(m) {
+        if (!m.cover) return null
+        let img = covers.get(m.cover)
+        if (!img) {
+            img = picture(m.cover)
+            img.onload = () => { if (!redraw) redraw = requestAnimationFrame(() => { redraw = 0; draw() }) }
+            covers.set(m.cover, img)
+        }
+        return img.complete && img.naturalWidth ? img : null
+    }
+
+    function draw() {
+        const css = $("stage").clientWidth
+        if (!css) return
+        const canvas = $("wheel")
+        const dpr = Math.min(window.devicePixelRatio || 1, 2)
+        canvas.width = canvas.height = Math.round(css * dpr)
+        const c = canvas.getContext("2d")
+        c.scale(dpr, dpr)
+        c.translate(css / 2, css / 2)
+        const R = css / 2 - 2
+        if (!wheel.length) {
+            c.beginPath(); c.arc(0, 0, R, 0, TAU)
+            c.fillStyle = "#17171b"; c.fill()
+            turn(); return
+        }
+        const step = TAU / wheel.length
+        const hub = R * .22
+        const deep = R - hub
+        const size = Math.max(10, css / 42)
+        c.font = "600 " + size + "px Inter, system-ui, -apple-system, 'Segoe UI', sans-serif"
+        c.textBaseline = "middle"
+        c.textAlign = "right"
+        c.imageSmoothingQuality = "high"
+        const wedge = () => {
+            c.beginPath()
+            if (wheel.length > 1) c.moveTo(0, 0)
+            c.arc(0, 0, R, -TAU / 4 - step / 2, -TAU / 4 + step / 2)
+            c.closePath()
+        }
+        wheel.forEach((m, i) => {
+            const dim = winner >= 0 && winner !== i
+            const img = coverOf(m)
+            c.save()
+            c.rotate(i * step)   // each slice is drawn as if it were at the top
+            wedge()
+            c.fillStyle = sliceColor(m.color, i); c.fill()
+            c.clip()
+            if (img && wheel.length > 2) {
+                // Cover the slice from rim to hub, like CSS object-fit: cover.
+                const wide = Math.min(2 * R, 2 * R * Math.sin(Math.min(step, Math.PI) / 2))
+                const k = Math.max(wide / img.naturalWidth, deep / img.naturalHeight)
+                const w = img.naturalWidth * k, h = img.naturalHeight * k
+                c.drawImage(img, -w / 2, -R, w, h)
+            } else {
+                let t = m.title
+                const room = deep - 30
+                if (c.measureText(t).width > room) {
+                    while (t.length > 1 && c.measureText(t + "…").width > room) t = t.slice(0, -1)
+                    t = t.trim() + "…"
+                }
+                c.save()
+                c.rotate(-TAU / 4)
+                c.fillStyle = "#fff"
+                c.fillText(t, R - 20, 0)
+                c.restore()
+            }
+            if (dim) { c.fillStyle = "rgba(8,8,10,.72)"; c.fillRect(-R, -R, 2 * R, 2 * R) }
+            c.restore()
+        })
+        if (wheel.length > 1) wheel.forEach((m, i) => {
+            c.save()
+            c.rotate(i * step)
+            wedge()
+            c.strokeStyle = "#0b0b0d"; c.lineWidth = 2; c.stroke()
+            c.restore()
+        })
+        if (winner >= 0) {
+            c.save()
+            c.rotate(winner * step)
+            wedge()
+            c.strokeStyle = "#9f92ff"; c.lineWidth = 4; c.lineJoin = "round"; c.stroke()
+            c.restore()
+        }
+        turn()
+    }
+    const turn = () => { $("wheel").style.transform = "rotate(" + rot + "rad)" }
+
+    // Slices are laid out from the top, where the pointer is, so angle 0 is where the winner lands.
+    function underPointer() {
+        const step = TAU / wheel.length
+        const a = ((-rot % TAU) + TAU) % TAU
+        return wheel[Math.round(a / step) % wheel.length]
+    }
+
+    // ---- Spinning ----
+    function spin() {
+        if (spinning || !pool.length) return
+        if (landed) buildWheel()
+        if (!wheel.length) return
+        const index = randInt(wheel.length)
+        const step = TAU / wheel.length
+        const from = ((rot % TAU) + TAU) % TAU
+        const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        const nudge = (Math.random() - .5) * step * .7
+        let travel = (-index * step + nudge - from) % TAU
+        if (travel < 0) travel += TAU
+        travel += still ? 0 : TAU * 6
+        const length = still ? 1 : 5200
+        const t0 = performance.now()
+        spinning = true
+        status()
+        const frame = (now) => {
+            const p = Math.min(1, Math.max(0, (now - t0) / length))
+            rot = from + travel * (1 - Math.pow(1 - p, 4))
+            turn()
+            $("ticker").textContent = underPointer().title
+            if (p < 1) return requestAnimationFrame(frame)
+            spinning = false
+            landed = true
+            winner = index
+            draw()
+            land(wheel[index])
+        }
+        requestAnimationFrame(frame)
+    }
+
+    function land(m) {
+        history = [{ id: m.id, type: S.type, title: m.title, cover: m.cover }].concat(history.filter((h) => !(h.id === m.id && h.type === S.type))).slice(0, 20)
+        webview.send("picked", history[0])
+        status()
+        renderPicks()
+        if ($("picks").getBoundingClientRect().top > $("stage").getBoundingClientRect().bottom) {
+            $("picks").firstChild.scrollIntoView({ behavior: "smooth", block: "nearest" })
+        }
+    }
+
+    // ---- Picks ----
+    function picture(src) {
+        const img = new Image()
+        img.src = src; img.alt = ""; img.referrerPolicy = "no-referrer"
+        return img
+    }
+    function el(tag, cls, text) {
+        const e = document.createElement(tag)
+        if (cls) e.className = cls
+        if (text) e.textContent = text
+        return e
+    }
+    function pickCard(h, i) {
+        // A pick that has since left the list still shows its name and cover.
+        const m = (data[h.type] || []).find((x) => x.id === h.id)
+        const card = el("article", "pick"), body = el("div", "body"), info = el("div"), actions = el("div", "actions")
+        if (m && m.banner) {
+            const banner = el("div", "banner")
+            banner.style.backgroundImage = "url(" + JSON.stringify(m.banner) + ")"
+            card.append(banner)
+        }
+        const art = el("div")
+        art.append(h.cover ? picture(h.cover) : el("div", "noimg"))
+        info.append(el("h3", "", h.title))
+        if (m) {
+            info.append(el("div", "facts", Rules.facts(m, isManga())), el("div", "facts", m.genres.join(", ")))
+            if (m.synopsis) {
+                const text = el("p", "synopsis", m.synopsis), more = el("button", "link more", "Read more")
+                more.onclick = () => { text.classList.add("open"); more.remove() }
+                info.append(text, more)
+            }
+        }
+        const open = el("button", "btn main open", m ? Rules.openLabel(m, isManga()) : "Open")
+        open.onclick = () => webview.send("open", { id: h.id, type: h.type })
+        actions.append(open)
+        info.append(actions)
+        body.append(art, info)
+        card.append(el("div", "num", String(i + 1)), body)
+        return card
+    }
+    function renderPicks() {
+        const mine = history.filter((h) => h.type === S.type)
+        const limit = window.innerWidth <= 860 ? 3 : 6
+        const list = allPicks ? mine : mine.slice(0, limit)
+        $("picks").replaceChildren(...list.map(pickCard))
+        // "Read more" only where the text is actually cut off.
+        $("picks").querySelectorAll(".more").forEach((b) => {
+            const t = b.previousElementSibling
+            if (t.scrollHeight <= t.clientHeight + 1) b.remove()
+        })
+        $("nopicks").hidden = mine.length > 0
+        $("clear").hidden = !mine.length
+        $("morePicks").hidden = mine.length <= list.length
+        $("morePicks").textContent = "Show all " + mine.length
+    }
+
+    // ---- Controls ----
+    function chips(box, options, onClick) {
+        $(box).replaceChildren(...options.map((o) => {
+            const b = document.createElement("button")
+            b.className = "chip" + (o.cls ? " " + o.cls : "")
+            b.textContent = o.text
+            if (o.on !== undefined) b.setAttribute("aria-pressed", String(o.on))
+            if (o.aria) b.setAttribute("aria-label", o.aria)
+            b.dataset.key = o.key
+            b.onclick = () => {
+                if (spinning) return
+                onClick(o.key)
+                changed()
+                const again = [...$(box).children].find((n) => n.dataset.key === o.key)
+                if (again) again.focus({ preventScroll: true })
+            }
+            return b
+        }))
+    }
+
+    function renderControls() {
+        const items = data[S.type] || []
+        document.querySelectorAll("#types button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.type === S.type)))
+        chips("modes", MODES.map((m) => ({ key: m.id, text: label(m.name), on: m.id === S.mode })), (k) => Rules.setMode(S, k))
+        $("modehint").textContent = MODES.find((m) => m.id === S.mode).hint()
+        chips("lists", LISTS.map((l) => ({ key: l[0], text: (isManga() && l[2]) || l[1], on: S.lists.includes(l[0]) })), (k) => { S.lists = toggle(S.lists, k) })
+        $("seasonBox").hidden = isManga()
+        chips("seasons", Rules.seasons.map((x) => ({ key: x[0], text: x[1], on: S.season === x[0] })), (k) => Rules.setSeason(S, k))
+        const formats = Object.keys(FORMATS).filter((f) => S.formats.includes(f) || items.some((m) => m.format === f))
+        chips("formats", formats.map((f) => ({ key: f, text: FORMATS[f], on: S.formats.includes(f) })), (k) => { S.formats = toggle(S.formats, k) })
+        const genres = [...new Set(items.filter((m) => S.adult || !m.adult).flatMap((m) => m.genres).concat(S.need, S.ban))].sort()
+        chips("genres", genres.map((g) => {
+            const yes = S.need.includes(g), no = S.ban.includes(g)
+            return { key: g, text: g, cls: yes ? "yes" : no ? "no" : "", aria: g + (yes ? ", required" : no ? ", excluded" : "") }
+        }), (g) => {
+            Rules.cycleGenre(S, g)
+        })
+        $("genreSummary").textContent = Rules.genreSummary(S)
+        $("lengthLabel").textContent = isManga() ? "Chapters" : "Episodes"
+        NUMBERS.forEach((k) => { if (document.activeElement !== $(k)) $(k).value = S[k] === null ? "" : S[k] })
+        CHECKS.forEach((k) => { $(k).checked = S[k] })
+        const base = defaults()
+        const active = S.formats.length + ["lenMin", "lenMax"].filter((k) => S[k] !== null).length + CHECKS.filter((k) => S[k] !== base[k]).length
+        $("active").textContent = active ? active + " on" : ""
+    }
+
+    let saveTimer
+    function changed() {
+        clearTimeout(saveTimer)
+        saveTimer = setTimeout(() => webview.send("settings", { data: JSON.stringify(S) }), 300)
+        renderControls()
+        buildWheel()
+    }
+
+    function request(fresh) {
+        data[S.type] = null
+        pool = []; wheel = []
+        draw(); status()
+        $("ticker").textContent = "Loading your list…"
+        $("refresh").disabled = true
+        webview.send("load", { type: S.type, fresh: !!fresh })
+    }
+
+    document.querySelectorAll("#types button").forEach((b) => {
+        b.onclick = () => {
+            if (spinning || S.type === b.dataset.type) return
+            Rules.setType(S, b.dataset.type)
+            allPicks = false
+            renderPicks()
+            const cached = data[S.type]
+            changed()
+            if (!cached) request(false)
+        }
+    })
+    NUMBERS.forEach((k) => {
+        $(k).oninput = () => {
+            const v = $(k).value.trim()
+            S[k] = v === "" || isNaN(Number(v)) ? null : Number(v)
+            if (!spinning) changed()
+        }
+    })
+    $("checks").replaceChildren(...Rules.checks.map(([key, text]) => {
+        const row = document.createElement("label"), box = document.createElement("input")
+        box.type = "checkbox"; box.id = key
+        row.append(box, " " + text)
+        return row
+    }))
+    CHECKS.forEach((k) => { $(k).onchange = () => { S[k] = $(k).checked; if (!spinning) changed() } })
+    $("spin").onclick = spin
+    $("shuffle").onclick = () => { if (!spinning) buildWheel() }
+    $("refresh").onclick = () => { if (!spinning) request(true) }
+    $("reset").onclick = () => { if (!spinning) { S = Object.assign(defaults(), { type: S.type }); changed() } }
+    $("clear").onclick = () => { history = []; webview.send("clearHistory", {}); renderPicks(); if (!spinning) buildWheel() }
+    $("morePicks").onclick = () => { allPicks = true; renderPicks() }
+
+    // ---- Messages from the plugin ----
+    webview.on("init", (raw) => {
+        if (started) return
+        started = true
+        const msg = JSON.parse(raw)
+        history = msg.history || []
+        S = Rules.restore(msg.settings)
+        renderControls()
+        renderPicks()
+        request(false)
+    })
+    // Something was changed from the tray menu while this page is open.
+    webview.on("tray", (raw) => {
+        if (!started) return
+        const type = S.type
+        S = Rules.restore(JSON.parse(raw))
+        Rules.setType(S, type) // stay on the tab that is open
+        if (!spinning && data[S.type]) changed()
+    })
+    webview.on("list", (raw) => {
+        const msg = JSON.parse(raw)
+        if (msg.type === S.type) $("refresh").disabled = false
+        if (msg.error) {
+            if (msg.type === S.type) $("ticker").textContent = msg.error
+            return
+        }
+        data[msg.type] = msg.items
+        if (msg.type === S.type) renderPicks()
+        if (msg.type !== S.type || spinning) return
+        renderControls()
+        buildWheel()
+    })
+    let width = 0
+    new ResizeObserver(() => {
+        const w = $("stage").clientWidth
+        if (w !== width) { width = w; draw() }
+    }).observe($("stage"))
+
+    renderControls()
+    // Seanime may still be wiring up the page, so keep asking until it answers.
+    const hello = () => { if (!started) { webview.send("ready", {}); setTimeout(hello, 1000) } }
+    hello()
+})()
+</script>
+</body>
+</html>

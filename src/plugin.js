@@ -1,0 +1,430 @@
+function init() {
+    $ui.register((ctx) => {
+        // Everything lives inside this callback: Seanime runs it in its own isolated context.
+        const PAGE = __PAGE__
+
+        __RULES__
+        const ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 3v7M12 14v7M3 12h7M14 12h7"/></svg>`
+        // Seanime only shows pictures whose address ends in an image extension, hence "#.png".
+        const ICON_URL = "__ICON__"
+        const HISTORY_LIMIT = 20
+
+        const view = ctx.newWebview({
+            slot: "screen",
+            fullWidth: true,
+            autoHeight: true,
+            // The page and its frame must both be dark, or the browser paints white behind it.
+            style: "min-height: 640px; color-scheme: dark",
+            sidebar: { label: "Headspin", icon: ICON },
+        })
+        view.setContent(() => PAGE)
+
+        // Values from Seanime can be wrapped Go pointers, so convert before comparing.
+        const str = (v) => (v === undefined || v === null ? "" : String(v))
+        const num = (v) => {
+            if (v === undefined || v === null) return null
+            const n = Number(v)
+            return isNaN(n) ? null : n
+        }
+        const mediaType = (v) => (str(v) === "MANGA" ? "MANGA" : "ANIME")
+
+        // Messages are sent as JSON text. Seanime drops plain objects when no AniList token is set.
+        const send = (event, data) => view.channel.send(event, JSON.stringify(data))
+
+        function load(key, fallback) {
+            try {
+                const raw = $storage.get(key)
+                return raw ? JSON.parse(str(raw)) : fallback
+            } catch (e) {
+                return fallback
+            }
+        }
+
+        function save(key, value) {
+            try {
+                $storage.set(key, JSON.stringify(value))
+            } catch (e) {
+                console.error("Could not save " + key, e)
+            }
+        }
+
+        function plainText(html) {
+            const text = str(html)
+                .replace(/<br\s*\/?>/gi, "\n")
+                .replace(/<[^>]*>/g, "")
+                .replace(/&quot;/g, "\"")
+                .replace(/&#0?39;|&rsquo;/g, "'")
+                .replace(/&mdash;/g, "\u2014")
+                .replace(/&nbsp;/g, " ")
+                .replace(/&lt;/g, "<")
+                .replace(/&gt;/g, ">")
+                .replace(/&amp;/g, "&")
+                .replace(/\n{2,}/g, "\n")
+                .trim()
+            return text.length > 700 ? text.slice(0, 700).trim() + "\u2026" : text
+        }
+
+        function toItem(entry, type) {
+            const m = entry.media
+            const title = m.title || {}
+            const cover = m.coverImage || {}
+            const start = m.startDate || {}
+            const genres = []
+            const rawGenres = m.genres || []
+            for (let i = 0; i < rawGenres.length; i++) genres.push(str(rawGenres[i]))
+            return {
+                id: num(m.id),
+                title: str(title.userPreferred) || str(title.english) || str(title.romaji) || str(title.native) || "Untitled",
+                cover: str(cover.large) || str(cover.extraLarge) || str(cover.medium),
+                color: str(cover.color),
+                banner: str(m.bannerImage),
+                format: str(m.format),
+                release: str(m.status),
+                season: str(m.season),
+                year: num(m.seasonYear) || num(start.year),
+                score: num(m.meanScore),
+                total: num(type === "MANGA" ? m.chapters : m.episodes),
+                minutes: type === "MANGA" ? null : num(m.duration),
+                genres: genres,
+                adult: str(m.isAdult) === "true",
+                list: str(entry.status),
+                progress: num(entry.progress) || 0,
+                aired: m.nextAiringEpisode ? num(m.nextAiringEpisode.episode) - 1 : null,
+                added: num(entry.createdAt),
+                synopsis: plainText(m.description),
+            }
+        }
+
+        // Returns null when there is no list, which means the user isn't logged in.
+        function readItems(collection, type) {
+            const root = collection && collection.MediaListCollection
+            if (!root) return null
+            const seen = {}
+            const items = []
+            const lists = root.lists || []
+            for (let i = 0; i < lists.length; i++) {
+                const entries = (lists[i] && lists[i].entries) || []
+                for (let j = 0; j < entries.length; j++) {
+                    const entry = entries[j]
+                    if (!entry || !entry.media) continue
+                    const id = str(entry.media.id)
+                    if (seen[id]) continue // custom lists repeat titles
+                    seen[id] = true
+                    items.push(toItem(entry, type))
+                }
+            }
+            return items
+        }
+
+        function remember(pick) {
+            const history = load("history", []).filter((h) => !(h.id === pick.id && h.type === pick.type))
+            history.unshift(pick)
+            save("history", history.slice(0, HISTORY_LIMIT))
+        }
+
+        function sendList(type, fresh) {
+            try {
+                const collection = type === "MANGA"
+                    ? $anilist.getRawMangaCollection(fresh)
+                    : $anilist.getRawAnimeCollection(fresh)
+                const items = readItems(collection, type)
+                if (!items) {
+                    send("list", { type: type, error: "No AniList list found. Log in to AniList in Seanime, then refresh." })
+                    return
+                }
+                send("list", { type: type, items: items })
+            } catch (e) {
+                console.error("Could not load the list", e)
+                send("list", { type: type, error: "Could not load your list from AniList. Try refreshing in a moment." })
+            }
+        }
+
+        view.channel.on("ready", () => {
+            send("init", { settings: load("settings", null), history: load("history", []) })
+        })
+
+        view.channel.on("load", (msg) => sendList(mediaType(msg.type), str(msg.fresh) === "true"))
+
+        view.channel.on("settings", (msg) => {
+            try {
+                save("settings", JSON.parse(str(msg.data)))
+            } catch (e) {
+                console.error("Could not read settings", e)
+            }
+        })
+
+        view.channel.on("picked", (msg) => {
+            remember({ id: num(msg.id), type: mediaType(msg.type), title: str(msg.title), cover: str(msg.cover) })
+        })
+
+        view.channel.on("clearHistory", () => save("history", []))
+
+        view.channel.on("open", (msg) => {
+            const path = mediaType(msg.type) === "MANGA" ? "/manga/entry" : "/entry"
+            ctx.screen.navigateTo(path, { id: str(msg.id) })
+        })
+
+        // ---- Picking without the wheel ----
+        let lastPick = 0
+        function openRandom(type) {
+            const now = Date.now()
+            if (now - lastPick < 1000) return // ignore double clicks
+            lastPick = now
+            const manga = type === "MANGA"
+            try {
+                const collection = manga ? $anilist.getRawMangaCollection(false) : $anilist.getRawAnimeCollection(false)
+                const items = readItems(collection, type)
+                if (!items) {
+                    ctx.toast.error("Log in to AniList in Seanime first.")
+                    return
+                }
+                // Same filters as the Spin page.
+                const settings = Rules.restore(load("settings", null))
+                Rules.setType(settings, type)
+                const pool = Rules.pool(items, settings, load("history", []))
+                if (!pool.length) {
+                    ctx.toast.warning("No " + (manga ? "manga" : "anime") + " matches this mode and your filters on the Spin page.")
+                    return
+                }
+                const m = pool[Math.floor(Math.random() * pool.length)]
+                remember({ id: m.id, type: type, title: m.title, cover: m.cover })
+                ctx.screen.navigateTo(manga ? "/manga/entry" : "/entry", { id: String(m.id) })
+                ctx.toast.info("Picked " + m.title)
+            } catch (e) {
+                console.error("Could not make a pick", e)
+                ctx.toast.error("Could not load your list. Try again in a moment.")
+            }
+        }
+
+        // ---- Sidebar button ----
+        // The style check matters: changing the style triggers this again, so only change it when needed.
+        const sidebarHidden = () => load("sidebarHidden", false) === true
+        const watched = ctx.dom.observe("[data-vertical-menu-item-link=\"Headspin\"]", (links) => {
+            const hide = sidebarHidden()
+            for (let i = 0; i < links.length; i++) {
+                const isHidden = /display:\s*none/.test(str(links[i].attributes && links[i].attributes.style))
+                if (hide && !isHidden) links[i].setStyle("display", "none")
+                if (!hide && isHidden) links[i].removeStyle("display")
+            }
+        })
+        const refreshSidebar = watched[1]
+
+        // ---- Tray menu ----
+        const TRAY_MODES = [
+            ["any", "Anything"], ["surprise", "Surprise me"], ["high", "Highly rated"], ["low", "Poorly rated"],
+            ["quick", "Quick watch"], ["weekend", "Weekend watch"], ["long", "Long journey"],
+            ["almost", "Almost finished"], ["new", "Newest"], ["90s", "90s classics"], ["00s", "2000s classics"], ["dusty", "Gathering dust"],
+        ].map((m) => ({ value: m[0], label: m[1] }))
+        const TRAY_GENRES = ["Action", "Adventure", "Comedy", "Drama", "Ecchi", "Fantasy", "Horror", "Mahou Shoujo", "Mecha", "Music", "Mystery", "Psychological", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller"]
+        const TRAY_FORMATS = ["TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC"]
+
+        const tray = ctx.newTray({
+            tooltipText: "Headspin",
+            iconUrl: ICON_URL,
+            withContent: true,
+            width: "52rem",
+        })
+
+        const unfolded = { score: false, year: false, genres: false, advanced: false }
+        const LINE = "1px solid rgba(255,255,255,0.12)"
+        const text = (t, style) => tray.text({ text: t, style: Object.assign({ wordBreak: "normal", overflowWrap: "anywhere" }, style) })
+        const muted = (t, style) => text(t, Object.assign({ color: "#9298a3", fontSize: "13px" }, style))
+        const heading = (t) => text(t, { fontSize: "15px", fontWeight: "600", width: "auto" })
+        const card = (items) => tray.div({
+            items: items,
+            style: { border: LINE, borderRadius: "14px", background: "rgba(255,255,255,0.03)", padding: "12px 14px", minWidth: "0" },
+        })
+        const columns = (n, items) => tray.div({ items: items, style: { display: "grid", gridTemplateColumns: "repeat(" + n + ", minmax(0, 1fr))", gap: "8px" } })
+        const row = (left, right) => tray.div({ items: [left, right], style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" } })
+        const gapAbove = (items) => tray.div({ items: items, style: { marginTop: "10px" } })
+        function pill(label, onClick, on, off) {
+            const style = { borderRadius: "99px", width: "100%", height: "32px", padding: "0 4px", fontSize: "13px", border: LINE, background: "rgba(255,255,255,0.06)", color: "#d3d6dc" }
+            if (on) Object.assign(style, { border: "1px solid #8f7dff", background: "linear-gradient(90deg, #5b3fd6, #3a2a8c)", color: "#ffffff" })
+            if (off) Object.assign(style, { border: "1px solid #f2a0a0", color: "#f2a0a0", textDecoration: "line-through" })
+            return tray.button({ label: label, onClick: onClick, style: style })
+        }
+        // The heading of a section that opens and closes when clicked.
+        const foldHead = (name, title) => tray.div({
+            items: [heading(title), text(unfolded[name] ? "\u25B4" : "\u25BE", { width: "auto", color: "#9298a3" })],
+            onClick: "fold:" + name,
+            style: { display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer" },
+        })
+        const box = (key, S, hint) => tray.input({ placeholder: hint, value: S[key] === null ? "" : String(S[key]), onChange: "number:" + key, size: "sm" })
+        const range = (lo, hi, S, a, b) => tray.div({
+            items: [box(lo, S, a), muted("to", { width: "auto" }), box(hi, S, b)],
+            style: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto minmax(0, 1fr)", gap: "6px", alignItems: "center" },
+        })
+        const rangeText = (lo, hi, a, b, none) => (lo === null && hi === null ? none : (lo === null ? a : lo) + " \u2013 " + (hi === null ? b : hi))
+
+        // ---- Picks shown in the tray ----
+        const TRAY_PICKS = 6
+        let picks = null // worked out when the menu opens, so changing an option stays quick
+        function loadPicks() {
+            const history = load("history", []).slice(0, TRAY_PICKS)
+            const found = {}
+            ;["ANIME", "MANGA"].forEach((type) => {
+                if (!history.some((h) => h.type === type)) return
+                try {
+                    const items = readItems(type === "MANGA" ? $anilist.getRawMangaCollection(false) : $anilist.getRawAnimeCollection(false), type) || []
+                    items.forEach((m) => { found[type + m.id] = m })
+                } catch (e) {
+                    console.error("Could not load details for recent picks", e)
+                }
+            })
+            picks = history.map((h) => ({ pick: h, item: found[h.type + h.id] }))
+        }
+        function pickCard(p, i) {
+            const m = p.item
+            const manga = p.pick.type === "MANGA"
+            const first = i === 0
+            const style = {
+                position: "relative", overflow: "hidden", borderRadius: "14px", padding: "14px", backgroundColor: "#101013",
+                border: first ? "1px solid rgba(143,125,255,0.6)" : LINE,
+            }
+            if (m && m.banner) Object.assign(style, {
+                backgroundImage: "linear-gradient(rgba(16,16,19,0.55), #101013 85%), url(" + JSON.stringify(m.banner) + ")",
+                backgroundSize: "cover", backgroundPosition: "center",
+            })
+            const clamp = (lines) => ({ display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: String(lines), overflow: "hidden" })
+            const info = [text(p.pick.title, Object.assign({ fontSize: "16px", fontWeight: "600", lineHeight: "1.25", paddingRight: "36px" }, clamp(2)))]
+            if (m) {
+                info.push(muted(Rules.facts(m, manga), { color: "#c3c7cf", marginTop: "4px" }))
+                info.push(muted(m.genres.join(", "), Object.assign({ color: "#c3c7cf" }, clamp(1))))
+                if (m.synopsis) info.push(muted(m.synopsis, Object.assign({ color: "#c3c7cf", marginTop: "6px" }, clamp(2))))
+            }
+            info.push(tray.button({
+                label: m ? Rules.openLabel(m, manga) : "Open", onClick: "pick:" + i,
+                style: { marginTop: "10px", height: "32px", borderRadius: "8px", border: "0", background: "#6152df", color: "#ffffff", fontSize: "13px", fontWeight: "600" },
+            }))
+            const parts = [text(String(i + 1), { position: "absolute", top: "10px", right: "14px", width: "auto", fontSize: "30px", lineHeight: "1", fontWeight: "800", color: first ? "#b3a8ff" : "rgba(255,255,255,0.4)" })]
+            const inner = [tray.div({ items: info, style: { minWidth: "0", flex: "1" } })]
+            if (p.pick.cover) inner.unshift(tray.img({ src: p.pick.cover, alt: "", style: { width: "88px", height: "132px", objectFit: "cover", borderRadius: "8px", flex: "none" } }))
+            parts.push(tray.div({ items: inner, style: { display: "flex", gap: "14px", alignItems: "flex-start" } }))
+            return tray.div({ items: parts, style: style })
+        }
+        function pickColumn() {
+            if (!picks) loadPicks()
+            const top = [heading("Your picks")]
+            if (picks.length) top.push(tray.button({ label: "Clear", onClick: "clear-picks", intent: "gray-link", size: "xs" }))
+            return tray.stack([
+                tray.div({ items: top, style: { display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: "40px" } }),
+            ].concat(picks.length ? picks.map(pickCard) : [
+                tray.div({ items: [muted("Nothing picked yet. Your picks will stack up here.")], style: { border: "1px dashed rgba(255,255,255,0.12)", borderRadius: "14px", padding: "28px 16px", textAlign: "center" } }),
+            ]), { gap: 2.5 })
+        }
+
+        // The tray shows the anime options, whichever tab the Spin page was left on.
+        function traySettings() {
+            const S = Rules.restore(load("settings", null))
+            Rules.setType(S, "ANIME")
+            return S
+        }
+
+        tray.render(() => {
+            const S = traySettings()
+            const options = tray.stack([
+                tray.div({
+                    items: [
+                        tray.img({ src: ICON_URL, alt: "", width: "40", height: "40", style: { borderRadius: "10px" } }),
+                        tray.div([
+                            text("Headspin", { fontSize: "20px", fontWeight: "700", lineHeight: "1.2", color: "#b3a8ff" }),
+                            muted("Find your next anime."),
+                        ]),
+                    ],
+                    style: { display: "flex", alignItems: "center", gap: "12px" },
+                }),
+                tray.button({
+                    label: "Random anime", onClick: "random-anime",
+                    style: { width: "100%", height: "46px", borderRadius: "12px", fontSize: "18px", fontWeight: "700", border: "1px solid #8f7dff", background: "linear-gradient(90deg, #7c5cff, #4a22d4)", color: "#ffffff" },
+                }),
+                columns(2, [pill("Random manga", "random-manga"), pill("Open the wheel", "open-wheel")]),
+                card([
+                    row(heading("Lists"), muted("Select multiple", { width: "auto" })),
+                    gapAbove([columns(3, Rules.lists.map((l) => pill((S.lists.includes(l[0]) ? "\u2713 " : "") + l[1], "list:" + l[0], S.lists.includes(l[0]))))]),
+                ]),
+                columns(2, [
+                    card([heading("Mode"), gapAbove([tray.select({ label: "", options: TRAY_MODES, value: S.mode, onChange: "set-mode" })])]),
+                    card([heading("Season"), gapAbove([tray.select({ label: "", options: Rules.seasons.map((x) => ({ value: x[0], label: x[1] })), value: S.season, onChange: "set-season" })])]),
+                ]),
+                columns(2, [
+                    card([foldHead("score", "Score range"), gapAbove([unfolded.score ? range("scoreMin", "scoreMax", S, "0", "100") : muted(rangeText(S.scoreMin, S.scoreMax, 0, 100, "0 \u2013 100"), { fontSize: "16px" })])]),
+                    card([foldHead("year", "Year range"), gapAbove([unfolded.year ? range("yearMin", "yearMax", S, "Any", "Any") : muted(rangeText(S.yearMin, S.yearMax, "Any", "now", "Any year"), { fontSize: "16px" })])]),
+                ]),
+                card([
+                    foldHead("genres", "Genres"),
+                    muted(Rules.genreSummary(S), { marginTop: "4px", color: "#d3d6dc" }),
+                    muted("Click a genre once to require it, twice to exclude it."),
+                ].concat(unfolded.genres ? [
+                    gapAbove([columns(3, TRAY_GENRES.map((g) => pill(g, "genre:" + g, S.need.includes(g), S.ban.includes(g))))]),
+                ] : [])),
+                card([foldHead("advanced", "Advanced")].concat(unfolded.advanced ? [
+                    gapAbove([
+                        muted("Format", { marginBottom: "6px" }),
+                        columns(4, TRAY_FORMATS.map((f) => pill(Rules.formats[f], "format:" + f, S.formats.includes(f)))),
+                        muted("Episodes", { margin: "12px 0 6px" }),
+                        range("lenMin", "lenMax", S, "Any", "Any"),
+                        tray.div({
+                            items: Rules.checks.map((c) => tray.switch({ label: c[1], value: S[c[0]], onChange: "check:" + c[0] }))
+                                .concat(tray.switch({ label: "Show Headspin in the sidebar", value: !sidebarHidden(), onChange: "set-sidebar" })),
+                            style: { display: "grid", gap: "10px", marginTop: "14px" },
+                        }),
+                    ]),
+                ] : [])),
+            ], { gap: 2.5 })
+            // Side by side, or stacked when the window is narrow.
+            return tray.div({
+                items: [options, pickColumn()],
+                style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 21rem), 1fr))", gap: "16px", alignItems: "start" },
+            })
+        })
+        tray.onOpen(() => {
+            loadPicks()
+            tray.update()
+        })
+
+        // Every option in the tray goes through here: change, save, tell the Spin page, redraw.
+        function change(edit) {
+            const S = traySettings()
+            edit(S)
+            save("settings", S)
+            send("tray", S)
+            tray.update()
+        }
+        Rules.lists.forEach((l) => ctx.registerEventHandler("list:" + l[0], () => change((S) => { S.lists = Rules.toggle(S.lists, l[0]) })))
+        TRAY_GENRES.forEach((g) => ctx.registerEventHandler("genre:" + g, () => change((S) => Rules.cycleGenre(S, g))))
+        TRAY_FORMATS.forEach((f) => ctx.registerEventHandler("format:" + f, () => change((S) => { S.formats = Rules.toggle(S.formats, f) })))
+        Rules.checks.forEach((c) => ctx.registerEventHandler("check:" + c[0], (e) => change((S) => { S[c[0]] = str(e.value) === "true" })))
+        ;["scoreMin", "scoreMax", "yearMin", "yearMax", "lenMin", "lenMax"].forEach((k) => ctx.registerEventHandler("number:" + k, (e) => change((S) => {
+            const v = str(e.value).trim()
+            S[k] = v === "" || isNaN(Number(v)) ? null : Number(v)
+        })))
+        Object.keys(unfolded).forEach((k) => ctx.registerEventHandler("fold:" + k, () => {
+            unfolded[k] = !unfolded[k]
+            tray.update()
+        }))
+
+        for (let i = 0; i < TRAY_PICKS; i++) ctx.registerEventHandler("pick:" + i, () => {
+            const p = picks && picks[i]
+            if (!p) return
+            tray.close()
+            ctx.screen.navigateTo(p.pick.type === "MANGA" ? "/manga/entry" : "/entry", { id: String(p.pick.id) })
+        })
+        ctx.registerEventHandler("clear-picks", () => {
+            save("history", [])
+            picks = []
+            tray.update()
+        })
+        ctx.registerEventHandler("random-anime", () => { tray.close(); openRandom("ANIME") })
+        ctx.registerEventHandler("random-manga", () => { tray.close(); openRandom("MANGA") })
+        ctx.registerEventHandler("open-wheel", () => {
+            tray.close()
+            ctx.screen.navigateTo("/webview", { id: "spin-wheel" })
+        })
+        ctx.registerEventHandler("set-mode", (e) => change((S) => Rules.setMode(S, str(e.value))))
+        ctx.registerEventHandler("set-season", (e) => change((S) => Rules.setSeason(S, str(e.value))))
+        ctx.registerEventHandler("set-sidebar", (e) => {
+            save("sidebarHidden", str(e.value) !== "true")
+            refreshSidebar()
+        })
+    })
+}

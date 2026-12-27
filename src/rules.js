@@ -1,0 +1,106 @@
+// Shared by the wheel page and the tray button, so both pick from the same titles.
+const Rules = (() => {
+    const left = (m) => {
+        if (!m.total) return null
+        const again = m.list === "COMPLETED" || m.list === "REPEATING"
+        return Math.max(0, m.total - (again ? 0 : m.progress))
+    }
+    const leftMinutes = (m) => { const n = left(m); return n && m.minutes ? n * m.minutes : null }
+    const thisYear = new Date().getFullYear()
+    const modes = {
+        any: () => true,
+        surprise: (m) => m.score >= 75 && !m.progress,
+        high: (m) => m.score >= 80,
+        low: (m) => m.score > 0 && m.score < 60,
+        quick: (m, manga) => { const n = manga ? left(m) : leftMinutes(m); return n > 0 && n <= (manga ? 15 : 150) },
+        weekend: (m, manga) => manga ? left(m) > 15 && left(m) <= 80 : leftMinutes(m) > 150 && leftMinutes(m) <= 720,
+        long: (m, manga) => manga ? left(m) > 80 : leftMinutes(m) > 720,
+        almost: (m) => m.progress > 0 && left(m) > 0 && m.list !== "COMPLETED" && m.list !== "REPEATING" && left(m) <= Math.max(3, m.total * .25),
+        new: (m) => m.year >= thisYear - 1,
+        "90s": (m) => m.year >= 1990 && m.year < 2000 && m.score >= 70,
+        "00s": (m) => m.year >= 2000 && m.year < 2010 && m.score >= 70,
+        dusty: (m) => m.added > 0 && m.added < Date.now() / 1000 - 31536000,
+    }
+    const lists = [["CURRENT", "Watching", "Reading"], ["PLANNING", "Planning"], ["PAUSED", "Paused"], ["COMPLETED", "Completed"], ["DROPPED", "Dropped"], ["REPEATING", "Repeating"]]
+    const formats = { TV: "TV", TV_SHORT: "TV short", MOVIE: "Movie", SPECIAL: "Special", OVA: "OVA", ONA: "ONA", MUSIC: "Music", MANGA: "Manga", NOVEL: "Novel", ONE_SHOT: "One-shot" }
+    const checks = [["avoidRecent", "Skip my recent picks"], ["finishedOnly", "Only finished releases"], ["unreleased", "Include titles that aren't out yet"], ["adult", "Include adult titles"]]
+    const toggle = (list, key) => (list.includes(key) ? list.filter((x) => x !== key) : list.concat(key))
+    // Genres go: off, required, excluded, off.
+    const cycleGenre = (S, g) => {
+        if (S.need.includes(g)) { S.need = toggle(S.need, g); S.ban = S.ban.concat(g) }
+        else if (S.ban.includes(g)) S.ban = toggle(S.ban, g)
+        else S.need = S.need.concat(g)
+    }
+    const genreSummary = (S) => S.need.concat(S.ban.map((g) => "not " + g)).join(", ") || "All genres"
+    // The line of facts under a title, and what its button should say.
+    const duration = (min) => {
+        const h = Math.floor(min / 60), rest = min % 60
+        return h ? h + "h" + (rest ? " " + rest + "m" : "") : rest + "m"
+    }
+    const facts = (m, manga) => {
+        const season = seasons.find((x) => x[0] === m.season)
+        const started = m.progress > 0 && m.list !== "COMPLETED"
+        const time = leftMinutes(m)
+        return [
+            formats[m.format] || m.format,
+            season && m.year ? season[1] + " " + m.year : m.year,
+            m.total ? m.total + (manga ? " chapter" : " episode") + (m.total === 1 ? "" : "s") : "",
+            time ? duration(time) + (started ? " left" : "") : "",
+            m.score ? "Score " + m.score : "",
+        ].filter(Boolean).join(" \u00b7 ")
+    }
+    const openLabel = (m, manga) => {
+        const out = m.aired || m.total // for a show still airing, only count episodes that are out
+        const next = m.progress > 0 && m.list !== "COMPLETED" && (!out || m.progress < out)
+        return next ? "Continue on " + (manga ? "Ch " : "Ep ") + (m.progress + 1) : "Open"
+    }
+    const seasons = [["ANY", "Any"], ["WINTER", "Winter"], ["SPRING", "Spring"], ["SUMMER", "Summer"], ["FALL", "Fall"]]
+    const setSeason = (S, season) => { S.season = seasons.some((x) => x[0] === season) ? season : "ANY" }
+    const defaults = () => ({
+        type: "ANIME", mode: "any", season: "ANY", lists: ["PLANNING"], formats: [], need: [], ban: [],
+        scoreMin: null, scoreMax: null, yearMin: null, yearMax: null, lenMin: null, lenMax: null,
+        avoidRecent: true, finishedOnly: false, unreleased: false, adult: false,
+    })
+    // Fill in saved settings, ignoring anything of the wrong shape.
+    const restore = (saved) => {
+        const S = defaults()
+        Object.keys(S).forEach((k) => {
+            if (saved && saved[k] !== undefined && Array.isArray(saved[k]) === Array.isArray(S[k])) S[k] = saved[k]
+        })
+        if (!modes[S.mode]) S.mode = "any"
+        setSeason(S, S.season)
+        return S
+    }
+    const setMode = (S, mode) => {
+        S.mode = modes[mode] ? mode : "any"
+        // Planned titles have no progress, so this mode needs lists that do.
+        if (S.mode === "almost" && !S.lists.includes("CURRENT") && !S.lists.includes("PAUSED")) S.lists = S.lists.concat("CURRENT", "PAUSED")
+    }
+    // Formats and lengths mean different things for anime and manga, so they reset.
+    const setType = (S, type) => {
+        if (S.type === type) return
+        S.type = type
+        S.formats = []; S.lenMin = S.lenMax = null
+    }
+    const within = (v, lo, hi) => (lo === null && hi === null) || (v !== null && (lo === null || v >= lo) && (hi === null || v <= hi))
+    const matches = (m, S) => S.lists.includes(m.list)
+        && (S.adult || !m.adult)
+        && (S.unreleased || m.release !== "NOT_YET_RELEASED")
+        && (!S.finishedOnly || m.release === "FINISHED")
+        && (!S.formats.length || S.formats.includes(m.format))
+        && (S.type === "MANGA" || S.season === "ANY" || m.season === S.season) // manga has no season
+        && within(m.score, S.scoreMin, S.scoreMax)
+        && within(m.year, S.yearMin, S.yearMax)
+        && within(m.total, S.lenMin, S.lenMax)
+        && S.need.every((g) => m.genres.includes(g))
+        && !S.ban.some((g) => m.genres.includes(g))
+        && modes[S.mode](m, S.type === "MANGA")
+    // Titles that can be picked. When every match is a recent pick, repeats are allowed.
+    const pool = (items, S, history) => {
+        const all = items.filter((m) => matches(m, S))
+        if (!S.avoidRecent) return all
+        const fresh = all.filter((m) => !history.some((h) => h.type === S.type && h.id === m.id))
+        return fresh.length ? fresh : all
+    }
+    return { left, leftMinutes, thisYear, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, facts, openLabel, seasons, setSeason, setMode, setType, pool }
+})()
