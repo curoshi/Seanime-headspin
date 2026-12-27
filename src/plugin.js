@@ -7,7 +7,6 @@ function init() {
         const ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 3v7M12 14v7M3 12h7M14 12h7"/></svg>`
         // Seanime only shows pictures whose address ends in an image extension, hence "#.png".
         const ICON_URL = "__ICON__"
-        const HISTORY_LIMIT = 20
 
         const view = ctx.newWebview({
             slot: "screen",
@@ -119,7 +118,7 @@ function init() {
         function remember(pick) {
             const history = load("history", []).filter((h) => !(h.id === pick.id && h.type === pick.type))
             history.unshift(pick)
-            save("history", history.slice(0, HISTORY_LIMIT))
+            save("history", history.slice(0, Rules.HISTORY_LIMIT))
         }
 
         function sendList(type, fresh) {

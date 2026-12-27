@@ -59,7 +59,7 @@ const Rules = (() => {
     const defaults = () => ({
         type: "ANIME", mode: "any", season: "ANY", lists: ["PLANNING"], formats: [], need: [], ban: [],
         scoreMin: null, scoreMax: null, yearMin: null, yearMax: null, lenMin: null, lenMax: null,
-        avoidRecent: true, finishedOnly: false, unreleased: false, adult: false,
+        perPage: 5, avoidRecent: true, finishedOnly: false, unreleased: false, adult: false,
     })
     // Fill in saved settings, ignoring anything of the wrong shape.
     const restore = (saved) => {
@@ -69,6 +69,7 @@ const Rules = (() => {
         })
         if (!modes[S.mode]) S.mode = "any"
         setSeason(S, S.season)
+        S.perPage = S.perPage === 10 ? 10 : 5
         return S
     }
     const setMode = (S, mode) => {
@@ -95,12 +96,14 @@ const Rules = (() => {
         && S.need.every((g) => m.genres.includes(g))
         && !S.ban.some((g) => m.genres.includes(g))
         && modes[S.mode](m, S.type === "MANGA")
+    const HISTORY_LIMIT = 100
+    const SKIP = 20 // how many recent picks "Skip my recent picks" leaves out
     // Titles that can be picked. When every match is a recent pick, repeats are allowed.
     const pool = (items, S, history) => {
         const all = items.filter((m) => matches(m, S))
         if (!S.avoidRecent) return all
-        const fresh = all.filter((m) => !history.some((h) => h.type === S.type && h.id === m.id))
+        const fresh = all.filter((m) => !history.slice(0, SKIP).some((h) => h.type === S.type && h.id === m.id))
         return fresh.length ? fresh : all
     }
-    return { left, leftMinutes, thisYear, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, facts, openLabel, seasons, setSeason, setMode, setType, pool }
+    return { HISTORY_LIMIT, left, leftMinutes, thisYear, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, facts, openLabel, seasons, setSeason, setMode, setType, pool }
 })()

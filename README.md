@@ -14,7 +14,7 @@ A [Seanime](https://seanime.app) plugin that picks your next anime or manga from
 - **Tray menu:** open a random anime or manga, and change the options without leaving the page you're on.
 - **12 modes:** Surprise me, Highly rated, Quick watch, Weekend watch, Long journey, Almost finished, 90s classics and more.
 - **Filters:** list, season, score, year, genre, format and episode count. Click a genre once to require it, twice to exclude it.
-- **Your picks** line up in order as numbered cards. Click one to open it up. They're skipped on later spins unless you turn that off.
+- **Your picks** line up in order as numbered cards. Click one to open it up. Show 5 or 10 per page. They're skipped on later spins unless you turn that off.
 
 <img src="images/tray.png" width="760" alt="The tray menu, with options on the left and numbered picks on the right">
 
