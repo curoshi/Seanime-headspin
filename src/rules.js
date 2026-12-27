@@ -77,6 +77,8 @@ const Rules = (() => {
         }
         return out
     }
+    // Only titles that haven't been started are worth checking for an earlier season.
+    const mayNeedPrequel = (m) => !!m && !m.progress && !["CURRENT", "COMPLETED", "REPEATING"].includes(m.list)
     const defaults = () => ({
         type: "ANIME", mode: "any", season: "ANY", favor: "off", lists: ["PLANNING"], formats: [], need: [], ban: [],
         scoreMin: null, scoreMax: null, yearMin: null, yearMax: null, lenMin: null, lenMax: null,
@@ -147,5 +149,5 @@ const Rules = (() => {
         const gone = new Set(used.filter((h) => h.type === S.type).map((h) => h.id))
         return matching(items, S).filter((m) => !gone.has(m.id))
     }
-    return { HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, pullSizes, favors, weight, draw, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, facts, openLabel, seasons, setSeason, setMode, setType, PRESET_LIMIT, filtersOf, useFilters, sameFilters, matching, pool }
+    return { HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, pullSizes, favors, weight, draw, mayNeedPrequel, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, facts, openLabel, seasons, setSeason, setMode, setType, PRESET_LIMIT, filtersOf, useFilters, sameFilters, matching, pool }
 })()

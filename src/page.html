@@ -139,6 +139,8 @@ canvas { display: block; width: 100%; height: 100%; will-change: transform; }
 @keyframes glow { 0%, 45% { border-color: #b3a8ff; box-shadow: 0 0 0 2px rgba(143,125,255,.75), 0 0 28px rgba(124,92,255,.55); background: #1c1838; } }
 @keyframes pop { from { opacity: 0; transform: scale(2.2); } }
 @media (prefers-reduced-motion: reduce) { .pick, .pick * { animation: none !important; transition: none !important; } }
+.sequel { margin: 0 0 8px; padding: 8px 11px; border: 1px solid rgba(255,198,74,.35); border-radius: 8px; background: rgba(255,198,74,.08); color: #f3dca6; overflow-wrap: anywhere; }
+.sequel .link { color: inherit; margin-left: 4px; text-decoration-color: rgba(255,198,74,.5); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
 .btn { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); }
 .btn:hover:not(:disabled) { background: var(--fill); }
@@ -998,7 +1000,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         row.append(el("div", "num", String(number)), thumb, name)
         row.onclick = () => select(selected === h.id ? null : h.id)
 
-        const fold = el("div", "fold2"), clip = el("div"), body = el("div", "body"), art = el("div"), info = el("div"), actions = el("div", "actions")
+        const fold = el("div", "fold2"), clip = el("div"), body = el("div", "body"), art = el("div"), info = el("div", "info"), actions = el("div", "actions")
         art.append(h.cover ? picture(h.cover) : el("div", "noimg"))
         if (m) {
             info.append(el("div", "facts", m.genres.join(", ")))
@@ -1021,9 +1023,31 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         card.append(row, fold)
         return card
     }
+    // ---- Sequel check ----
+    // Looked up when a pick is opened: undefined is not asked yet, null is nothing to say.
+    const firsts = new Map()
+    function checkSequel(id) {
+        const key = S.type + id
+        const m = (data[S.type] || []).find((x) => x.id === id)
+        if (!Rules.mayNeedPrequel(m)) return
+        if (firsts.has(key)) return showSequel(id)
+        firsts.set(key, null)
+        webview.send("sequel", { id: id, type: S.type })
+    }
+    function showSequel(id) {
+        const first = firsts.get(S.type + id)
+        const card = $("picks").querySelector('.pick[data-id="' + id + '"]')
+        if (!first || !card || card.querySelector(".sequel")) return
+        const type = S.type
+        const box = el("p", "sequel", "This is a sequel. " + (first.started ? "You haven't finished " : "Start with ")), open = el("button", "link", "Open it")
+        open.onclick = () => webview.send("open", { id: first.id, type: type })
+        box.append(el("b", "", first.title), ". ", open)
+        card.querySelector(".info").prepend(box)
+    }
     // One pick is opened up at a time; the rest stay small.
     function select(id) {
         selected = id
+        if (id !== null) checkSequel(id)
         $("picks").querySelectorAll(".pick").forEach((c) => {
             const on = Number(c.dataset.id) === id
             c.classList.toggle("open", on)
@@ -1390,6 +1414,12 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             status()
         }
     })
+    webview.on("sequel", (raw) => {
+        const msg = JSON.parse(raw)
+        if (msg.failed && !msg.first) return firsts.delete(msg.type + msg.id) // asks again next time
+        firsts.set(msg.type + msg.id, msg.first)
+        if (msg.type === S.type) showSequel(msg.id)
+    })
     webview.on("list", (raw) => {
         const msg = JSON.parse(raw)
         loading[msg.type] = false
@@ -1400,6 +1430,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             return
         }
         data[msg.type] = msg.items
+        firsts.clear() // something may have been finished since
         if (msg.type === S.type) renderPicks()
         if (msg.type !== S.type || spinning) return
         renderControls()

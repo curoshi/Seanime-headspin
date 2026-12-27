@@ -48,6 +48,7 @@ Download [`spin-wheel.json`](spin-wheel.json) and put it in the `extensions` fol
 | **A wheel of cover art** | Every slice is a title from your lists. Put 5, 10, 15, 20 or 30 on it, and press **Skip** if you can't wait for it to stop. |
 | **Picks that line up** | Each one is numbered in the order you pulled it. Click any of them to open it up. |
 | **Picks up where you left off** | If you've started a show, the button tells you which episode is next. |
+| **Sequel check** | Land on a season 2 without finishing season 1 and it tells you where to start. |
 | **12 modes** | From a quick watch to a long journey. See the [full list](#modes). |
 | **Filters** | List, season, score, year, format, length and genre. Click a genre once to require it, twice to exclude it. |
 | **Spin for 1, 5 or 10** | The first spin is full length and the rest fly by, then you see the whole pull together. |
@@ -100,7 +101,7 @@ Open a random anime or manga from any page, without going to the wheel. To keep 
 
 | Permission | Why |
 | --- | --- |
-| AniList | To read your lists. Headspin never changes them. |
+| AniList | To read your lists and look for earlier seasons. Headspin never changes them. |
 | Storage | To remember your options and picks. |
 
 It makes no network requests of its own.

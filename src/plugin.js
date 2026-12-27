@@ -63,6 +63,10 @@ function init() {
             return text.length > 700 ? text.slice(0, 700).trim() + "\u2026" : text
         }
 
+        const titleOf = (t) => str(t.userPreferred) || str(t.english) || str(t.romaji) || str(t.native) || "Untitled"
+        // A release date as one number, like 20201003, or null when the year isn't known.
+        const dateOf = (d) => (d && num(d.year) ? num(d.year) * 10000 + (num(d.month) || 0) * 100 + (num(d.day) || 0) : null)
+
         function toItem(entry, type) {
             const m = entry.media
             const title = m.title || {}
@@ -73,7 +77,7 @@ function init() {
             for (let i = 0; i < rawGenres.length; i++) genres.push(str(rawGenres[i]))
             return {
                 id: num(m.id),
-                title: str(title.userPreferred) || str(title.english) || str(title.romaji) || str(title.native) || "Untitled",
+                title: titleOf(title),
                 cover: str(cover.large) || str(cover.extraLarge) || str(cover.medium),
                 color: str(cover.color),
                 banner: str(m.bannerImage),
@@ -81,6 +85,7 @@ function init() {
                 release: str(m.status),
                 season: str(m.season),
                 year: num(m.seasonYear) || num(start.year),
+                date: dateOf(start),
                 score: num(m.meanScore),
                 total: num(type === "MANGA" ? m.chapters : m.episodes),
                 minutes: type === "MANGA" ? null : num(m.duration),
@@ -253,6 +258,54 @@ function init() {
             ctx.screen.navigateTo(path, { id: str(msg.id) })
         })
 
+        // ---- Sequel check ----
+        // Follows "prequel" links back from a title to the earliest one that isn't finished yet.
+        // done(first, failed): "first" is null when there's nothing to watch before it.
+        const SIDE_STORIES = ["OVA", "SPECIAL", "MUSIC", "ONE_SHOT"] // followed, but never suggested
+        function findFirst(id, type, items, done) {
+            const mine = (x) => items.filter((m) => m.id === x)[0]
+            const seen = {}
+            let first = null
+            function step(at, date, steps) {
+                seen[at] = true
+                let next = null
+                try {
+                    const details = type === "MANGA" ? $anilist.getMangaDetails(at) : $anilist.getAnimeDetails(at)
+                    const edges = (details && details.relations && details.relations.edges) || []
+                    for (let i = 0; i < edges.length; i++) {
+                        const node = edges[i] && edges[i].node
+                        if (!node || str(edges[i].relationType) !== "PREQUEL" || seen[num(node.id)]) continue
+                        const found = { id: num(node.id), title: titleOf(node.title || {}), date: dateOf(node.startDate), side: SIDE_STORIES.includes(str(node.format)) }
+                        // A prequel that came out later isn't needed first, and one without a date may not be out.
+                        if (!found.date || (date && found.date > date)) continue
+                        if (!next || (next.side && !found.side) || (next.side === found.side && found.date > next.date)) next = found
+                    }
+                } catch (e) {
+                    console.error("Could not look for earlier seasons", e)
+                    return done(first, true)
+                }
+                const entry = next && mine(next.id)
+                const list = entry ? entry.list : ""
+                if (!next || list === "COMPLETED" || list === "REPEATING") return done(first, false)
+                if (!next.side) first = { id: next.id, title: next.title, started: list === "CURRENT" || !!(entry && entry.progress) }
+                if (steps >= 8) return done(first, false)
+                ctx.setTimeout(() => step(next.id, next.date, steps + 1), 50) // lets other messages through in between
+            }
+            const start = mine(id)
+            step(id, start ? start.date : null, 1)
+        }
+        view.channel.on("sequel", (msg) => {
+            const id = num(msg.id)
+            const type = mediaType(msg.type)
+            try {
+                const items = readItems(type === "MANGA" ? $anilist.getRawMangaCollection(false) : $anilist.getRawAnimeCollection(false), type) || []
+                findFirst(id, type, items, (first, failed) => send("sequel", { id: id, type: type, first: first, failed: failed }))
+            } catch (e) {
+                console.error("Could not look for earlier seasons", e)
+                send("sequel", { id: id, type: type, first: null, failed: true })
+            }
+        })
+
         // ---- Picking without the wheel ----
         let lastPick = 0
         function openRandom(type) {
@@ -283,6 +336,11 @@ function init() {
                 remember({ id: m.id, type: type, title: m.title, cover: m.cover })
                 ctx.screen.navigateTo(manga ? "/manga/entry" : "/entry", { id: String(m.id) })
                 ctx.toast.info("Picked " + m.title)
+                if (Rules.mayNeedPrequel(m)) {
+                    findFirst(m.id, type, items, (first) => {
+                        if (first) ctx.toast.warning(m.title + " is a sequel. " + (first.started ? "You haven't finished " : "Start with ") + first.title + ".")
+                    })
+                }
             } catch (e) {
                 console.error("Could not make a pick", e)
                 ctx.toast.error("Could not load your list. Try again in a moment.")
