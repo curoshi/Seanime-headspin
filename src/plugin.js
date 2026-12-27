@@ -144,7 +144,11 @@ function init() {
 
         view.channel.on("load", (msg) => sendList(mediaType(msg.type), str(msg.fresh) === "true"))
 
+        let settingsStamp = 0
         view.channel.on("settings", (msg) => {
+            const stamp = num(msg.stamp) || 0
+            if (stamp < settingsStamp) return // an older message that arrived late
+            settingsStamp = stamp
             try {
                 save("settings", JSON.parse(str(msg.data)))
             } catch (e) {
@@ -156,7 +160,7 @@ function init() {
             remember({ id: num(msg.id), type: mediaType(msg.type), title: str(msg.title), cover: str(msg.cover) })
         })
 
-        view.channel.on("clearHistory", () => save("history", []))
+        view.channel.on("clearHistory", (msg) => save("history", load("history", []).filter((h) => h.type !== mediaType(msg.type))))
 
         view.channel.on("open", (msg) => {
             const path = mediaType(msg.type) === "MANGA" ? "/manga/entry" : "/entry"

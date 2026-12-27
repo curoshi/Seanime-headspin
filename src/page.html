@@ -638,11 +638,11 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         $("wheelSizes").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.size) === S.wheelSize)))
     }
 
-    let saveTimer
-    function remember() {
-        clearTimeout(saveTimer)
-        saveTimer = setTimeout(() => webview.send("settings", { data: JSON.stringify(S) }), 300)
-    }
+    // Saved right away, so nothing is lost by leaving the page. Messages can arrive
+    // out of order, so each one is stamped and the plugin ignores older ones.
+    let lastStamp = 0
+    const stamp = () => (lastStamp = Math.max(lastStamp + 1, Date.now()))
+    const remember = () => webview.send("settings", { data: JSON.stringify(S), stamp: stamp() })
     function changed() {
         remember()
         renderControls()
@@ -710,7 +710,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             renderPicks()
         }
     })
-    $("clear").onclick = () => { history = []; webview.send("clearHistory", {}); renderPicks(); if (!spinning) buildWheel() }
+    $("clear").onclick = () => { history = history.filter((h) => h.type !== S.type); webview.send("clearHistory", { type: S.type }); renderPicks(); if (!spinning) buildWheel() }
 
     // ---- Messages from the plugin ----
     webview.on("init", (raw) => {
