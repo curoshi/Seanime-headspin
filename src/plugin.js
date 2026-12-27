@@ -162,7 +162,7 @@ function init() {
         }
 
         view.channel.on("ready", () => {
-            send("init", { settings: load("settings", null), history: load("history", []), removed: load("removed", []), past: load("past", []), wheels: load("wheels", {}) })
+            send("init", { settings: load("settings", null), history: load("history", []), removed: load("removed", []), past: load("past", []), presets: load("presets", []), wheels: load("wheels", {}) })
         })
 
         view.channel.on("load", (msg) => sendList(mediaType(msg.type), str(msg.fresh) === "true"))
@@ -219,6 +219,18 @@ function init() {
         view.channel.on("deleteList", (msg) => {
             save("past", load("past", []).filter((p) => p.id !== str(msg.id)))
             sendLists(false)
+        })
+
+        let presetStamp = 0
+        view.channel.on("presets", (msg) => {
+            const stamp = num(msg.stamp) || 0
+            if (stamp < presetStamp) return
+            presetStamp = stamp
+            try {
+                save("presets", JSON.parse(str(msg.data)))
+            } catch (e) {
+                console.error("Could not read the presets", e)
+            }
         })
 
         // The titles still on the wheel, so it's the same wheel after leaving the page.
@@ -414,8 +426,15 @@ function init() {
             return S
         }
 
+        const trayPresets = () => load("presets", []).filter((p) => p.type === "ANIME").slice(0, Rules.PRESET_LIMIT)
+        // Seanime keeps what a menu or text box shows when the tray is redrawn. After a preset changes
+        // them all, a different outer element makes it draw them again.
+        let redrawn = 0
+
         tray.render(() => {
             const S = traySettings()
+            const saved = trayPresets()
+            const now = Rules.filtersOf(S)
             const options = tray.stack([
                 tray.div({
                     items: [
@@ -432,6 +451,10 @@ function init() {
                     style: { width: "100%", height: "46px", borderRadius: "12px", fontSize: "18px", fontWeight: "700", border: "1px solid #8f7dff", background: "linear-gradient(90deg, #7c5cff, #4a22d4)", color: "#ffffff" },
                 }),
                 columns(2, [pill("Random manga", "random-manga"), pill("Open the wheel", "open-wheel")]),
+            ].concat(saved.length ? [card([
+                heading("Presets"),
+                gapAbove([columns(2, saved.map((p, i) => pill(p.name, "preset:" + i, Rules.sameFilters(p.filters, now))))]),
+            ])] : [], [
                 card([
                     row(heading("Lists"), muted("Select multiple", { width: "auto" })),
                     gapAbove([columns(3, Rules.lists.map((l) => pill((S.lists.includes(l[0]) ? "\u2713 " : "") + l[1], "list:" + l[0], S.lists.includes(l[0]))))]),
@@ -464,12 +487,11 @@ function init() {
                         }),
                     ]),
                 ] : [])),
-            ], { gap: 2.5 })
+            ]), { gap: 2.5 })
             // Side by side, or stacked when the window is narrow.
-            return tray.div({
-                items: [options, pickColumn()],
-                style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 21rem), 1fr))", gap: "16px", alignItems: "start" },
-            })
+            const style = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 21rem), 1fr))", gap: "16px", alignItems: "start" }
+            const both = [options, pickColumn()]
+            return redrawn % 2 ? tray.flex({ items: both, style: style, gap: 4 }) : tray.div({ items: both, style: style })
         })
         tray.onOpen(() => {
             loadPicks()
@@ -484,6 +506,12 @@ function init() {
             send("tray", S)
             tray.update()
         }
+        for (let i = 0; i < Rules.PRESET_LIMIT; i++) ctx.registerEventHandler("preset:" + i, () => {
+            const p = trayPresets()[i]
+            if (!p) return
+            redrawn++
+            change((S) => Rules.useFilters(S, p.filters))
+        })
         Rules.lists.forEach((l) => ctx.registerEventHandler("list:" + l[0], () => change((S) => { S.lists = Rules.toggle(S.lists, l[0]) })))
         TRAY_GENRES.forEach((g) => ctx.registerEventHandler("genre:" + g, () => change((S) => Rules.cycleGenre(S, g))))
         TRAY_FORMATS.forEach((f) => ctx.registerEventHandler("format:" + f, () => change((S) => { S.formats = Rules.toggle(S.formats, f) })))

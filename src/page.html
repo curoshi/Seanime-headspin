@@ -107,9 +107,13 @@ canvas { display: block; width: 100%; height: 100%; will-change: transform; }
 .card { border: 1px solid var(--line); border-radius: 14px; background: rgba(255,255,255,.03); padding: 14px 16px 16px; margin-bottom: 10px; }
 h2, summary { font-size: 15px; font-weight: 650; }
 .card h2 { margin: 0 0 10px; }
+#presetCard { grid-column: 1 / -1; margin-bottom: 0; }
+#presetCard .tools:not(.head *), #presetNote { margin-top: 12px; }
+.chip.add { border-style: dashed; background: none; color: var(--muted); }
+#nameBox { width: 260px; max-width: 100%; background: var(--fill); border: 1px solid var(--line); border-radius: 8px; padding: 6px 11px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .chips.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
-.chips.five { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 8px; }
+.chips.five { display: grid; grid-template-columns: repeat(auto-fit, minmax(58px, 1fr)); gap: 8px; }
 .fold { display: grid; gap: 18px; margin-top: 14px; }
 .short { max-width: 240px; }
 summary { cursor: pointer; display: flex; justify-content: space-between; align-items: center; list-style: none; }
@@ -147,6 +151,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     main { grid-template-columns: minmax(0, 1fr); grid-template-areas: "center" "picks" "settings"; }
     #settings { grid-template-columns: minmax(0, 1fr); gap: 0; }
     #settings > :last-child { grid-column: auto; }
+    #presetCard { margin-bottom: 10px; }
     #spin { font-size: 16px; }
     #spin.long { font-size: 13px; }
 }
@@ -199,6 +204,13 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             </div>
         </div>
         <div id="settings">
+            <section class="card" id="presetCard">
+                <div class="head"><h2>Presets</h2><span class="tools"><button class="link" id="undo" hidden>Undo</button><button class="link" id="reset">Reset all options</button></span></div>
+                <div class="chips" id="presets"></div>
+                <form class="tools" id="nameForm" hidden><input id="nameBox" maxlength="30" autocomplete="off" aria-label="Preset name" placeholder="Name, like Short comedies"><button class="btn main" id="nameSave">Save</button><button class="link" type="button" id="nameCancel">Cancel</button></form>
+                <div class="tools" id="presetTools" hidden><span class="muted" id="presetState"></span><button class="link" id="presetUpdate">Update it</button><button class="link" id="presetRename">Rename</button><button class="link" id="presetDelete">Delete</button></div>
+                <div class="muted" id="presetNote" role="status" hidden></div>
+            </section>
             <div>
             <section class="card"><div class="head"><h2>Lists</h2><span class="muted">Select multiple</span></div><div class="chips grid" id="lists"></div></section>
             <section class="card" id="seasonBox"><h2>Season</h2><div class="chips five" id="seasons"></div></section>
@@ -219,7 +231,6 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
                     <div><h2>Format</h2><div class="chips" id="formats"></div></div>
                     <div><h2 id="lengthLabel">Episodes</h2><div class="range short"><input type="number" id="lenMin" aria-label="Fewest" placeholder="Any"><span class="muted">to</span><input type="number" id="lenMax" aria-label="Most" placeholder="Any"></div></div>
                     <div class="checks" id="checks"></div>
-                    <div><button class="link" id="reset">Reset all options</button></div>
                 </div>
             </details>
             </div>
@@ -262,6 +273,9 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     let history = []        // current picks, newest first
     let removed = []        // picks taken off the list, which stay off the wheel
     let past = []           // earlier lists
+    let presets = []
+    let preset = null       // id of the preset last used
+    let undo = null         // filters from before a reset
     let wheels = {}         // titles left on each tab's wheel
     let stale = false       // options changed mid-spin, so the wheel is out of date
     let dropping = -1       // slice on its way off the wheel
@@ -816,15 +830,100 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     const showPulls = sizeButtons("pullSizes", Rules.pullSizes, "pulls", () => { remember(); renderSizes(); status() })
     function renderSizes() { showWheelSize(); showPulls() }
 
+    // ---- Presets ----
+    let naming = null       // null, "new", or the id of the preset being renamed
+    const mineOnly = () => presets.filter((p) => p.type === S.type)
+    const savePresets = () => webview.send("presets", { data: JSON.stringify(presets), stamp: stamp() })
+    function note(text) {
+        $("presetNote").textContent = text
+        $("presetNote").hidden = !text
+    }
+    function renderPresets() {
+        const now = Rules.filtersOf(S)
+        const list = mineOnly()
+        const exact = list.find((p) => p.id === preset && Rules.sameFilters(p.filters, now)) || list.find((p) => Rules.sameFilters(p.filters, now))
+        if (exact) preset = exact.id
+        const current = list.find((p) => p.id === preset)
+        $("presets").replaceChildren(...list.map((p) => {
+            const b = el("button", "chip", p.name)
+            b.setAttribute("aria-pressed", String(p === exact))
+            b.onclick = () => {
+                Rules.useFilters(S, p.filters)
+                preset = p.id
+                naming = null
+                changed()
+            }
+            return b
+        }))
+        const add = el("button", "chip add", "Save these options")
+        add.id = "presetAdd"
+        add.hidden = !!exact || naming !== null
+        add.onclick = () => {
+            if (list.length >= Rules.PRESET_LIMIT) return note("That's the most you can have. Delete one first.")
+            startNaming("new", "")
+        }
+        $("presets").append(add)
+        $("nameForm").hidden = naming === null
+        $("presetTools").hidden = !current || naming !== null
+        if (current) $("presetState").textContent = "\u201c" + current.name + "\u201d" + (exact ? " is on" : " was on, but you've changed something")
+        $("presetUpdate").hidden = !!exact
+        $("presetDelete").textContent = "Delete"
+        $("undo").hidden = !undo
+    }
+    function startNaming(what, value) {
+        naming = what
+        note("")
+        renderPresets()
+        $("nameBox").value = value
+        $("nameBox").focus()
+        $("nameBox").select()
+    }
+    $("nameForm").onsubmit = (e) => {
+        e.preventDefault()
+        const name = $("nameBox").value.trim()
+        if (!name) return note("Give it a name first.")
+        if (mineOnly().some((p) => p.id !== naming && p.name.toLowerCase() === name.toLowerCase())) return note("You already have one called that.")
+        if (naming === "new") {
+            preset = "p" + stamp()
+            presets = presets.concat({ id: preset, type: S.type, name: name, filters: Rules.filtersOf(S) })
+        } else presets = presets.map((p) => (p.id === naming ? Object.assign({}, p, { name: name }) : p))
+        naming = null
+        note("")
+        savePresets()
+        renderPresets()
+    }
+    $("nameCancel").onclick = () => { naming = null; note(""); renderPresets() }
+    $("presetRename").onclick = () => startNaming(preset, presets.find((p) => p.id === preset).name)
+    $("presetUpdate").onclick = () => {
+        presets = presets.map((p) => (p.id === preset ? Object.assign({}, p, { filters: Rules.filtersOf(S) }) : p))
+        savePresets()
+        renderPresets()
+    }
+    $("presetDelete").onclick = () => {
+        if ($("presetDelete").textContent === "Delete") { $("presetDelete").textContent = "Really delete?"; return }
+        presets = presets.filter((p) => p.id !== preset)
+        preset = null
+        savePresets()
+        renderPresets()
+    }
+    $("presetDelete").onblur = () => { $("presetDelete").textContent = "Delete" }
+    $("undo").onclick = () => {
+        Rules.useFilters(S, undo)
+        changed()
+    }
+
     // Saved right away, so nothing is lost by leaving the page. Messages can arrive
     // out of order, so each one is stamped and the plugin ignores older ones.
     let lastStamp = 0
     const stamp = () => (lastStamp = Math.max(lastStamp + 1, Date.now()))
     const remember = () => webview.send("settings", { data: JSON.stringify(S), stamp: stamp() })
-    function changed() {
+    function changed(before) {
+        undo = before || null // only a reset can be undone, until something else changes
+        note("")
         remember()
         renderControls()
         renderSizes()
+        renderPresets()
         if (!spinning) return buildWheel()
         stale = wheels[S.type] && wheels[S.type].signature !== signature() // the next spin picks up the change
         status()
@@ -848,6 +947,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             if (spinning || S.type === b.dataset.type) return
             Rules.setType(S, b.dataset.type)
             showLatest()
+            preset = naming = null
             wheel = []; winner = dropping = -1
             const cached = data[S.type]
             changed()
@@ -876,7 +976,14 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     }
     $("shuffle").onclick = () => { if (!spinning) buildWheel(true) }
     $("refresh").onclick = () => { if (!spinning) request(true) }
-    $("reset").onclick = () => { S = Object.assign(defaults(), { type: S.type, perPage: S.perPage, wheelSize: S.wheelSize, pulls: S.pulls }); changed() }
+    $("reset").onclick = () => {
+        const before = Rules.filtersOf(S)
+        const base = Rules.filtersOf(defaults())
+        if (Rules.sameFilters(before, base)) return note("Everything is already at its default.")
+        Rules.useFilters(S, base)
+        preset = null
+        changed(before)
+    }
     const goTo = (n) => { pull = null; page = n; renderPicks() }
     $("firstPage").onclick = () => goTo(0)
     $("prevPage").onclick = () => goTo(page - 1)
@@ -904,9 +1011,11 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         removed = msg.removed || []
         past = msg.past || []
         wheels = msg.wheels || {}
+        presets = msg.presets || []
         S = Rules.restore(msg.settings)
         renderControls()
         renderSizes()
+        renderPresets()
         showLatest()
         request(false)
     })

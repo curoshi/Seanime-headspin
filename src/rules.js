@@ -81,6 +81,24 @@ const Rules = (() => {
         // Planned titles have no progress, so this mode needs lists that do.
         if (S.mode === "almost" && !S.lists.includes("CURRENT") && !S.lists.includes("PAUSED")) S.lists = S.lists.concat("CURRENT", "PAUSED")
     }
+    // Presets hold the filters only, not things like the wheel size.
+    const FILTERS = ["mode", "season", "lists", "formats", "need", "ban", "scoreMin", "scoreMax", "yearMin", "yearMax", "lenMin", "lenMax"].concat(checks.map((c) => c[0]))
+    const PRESET_LIMIT = 12
+    const filtersOf = (S) => {
+        const f = {}
+        FILTERS.forEach((k) => { f[k] = Array.isArray(S[k]) ? S[k].slice() : S[k] })
+        return f
+    }
+    const useFilters = (S, filters) => {
+        const clean = restore(filters) // anything missing or odd goes back to its default
+        FILTERS.forEach((k) => { S[k] = clean[k] })
+    }
+    // Whether two sets of filters mean the same thing, whatever order things were clicked in.
+    const sameFilters = (one, two) => {
+        const a = restore(one), b = restore(two) // so presets from older versions still compare properly
+        const flat = (v) => JSON.stringify(Array.isArray(v) ? v.slice().sort() : v)
+        return FILTERS.every((k) => flat(a[k]) === flat(b[k]))
+    }
     // Formats and lengths mean different things for anime and manga, so they reset.
     const setType = (S, type) => {
         if (S.type === type) return
@@ -108,5 +126,5 @@ const Rules = (() => {
         const gone = new Set(used.filter((h) => h.type === S.type).map((h) => h.id))
         return matching(items, S).filter((m) => !gone.has(m.id))
     }
-    return { HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, pullSizes, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, facts, openLabel, seasons, setSeason, setMode, setType, matching, pool }
+    return { HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, pullSizes, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, facts, openLabel, seasons, setSeason, setMode, setType, PRESET_LIMIT, filtersOf, useFilters, sameFilters, matching, pool }
 })()
