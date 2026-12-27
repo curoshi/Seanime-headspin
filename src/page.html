@@ -308,7 +308,12 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         crypto.getRandomValues(buf)
         return buf[0] / 4294967296
     }
-    const deal = (items) => Rules.draw(items, S.wheelSize, S, random)
+    // The odds stay as they were dealt, so changing the option can't move slices during a spin.
+    let odds = { favor: "off" }
+    const deal = (items) => {
+        odds = { favor: S.favor }
+        return Rules.draw(items, S.wheelSize, odds, random)
+    }
 
     const fresh = () => Rules.pool(data[S.type] || [], S, history.concat(removed))
     // The landed slice stays on show until the next spin, but it no longer counts.
@@ -330,6 +335,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         if (!dealAgain && saved && saved.signature === signature()) next = saved.ids.map((id) => items.find((m) => m.id === id)).filter(Boolean)
         const same = next.length > 0 && winner < 0 && next.length === wheel.length && next.every((m, i) => m.id === wheel[i].id)
         wheel = next.length ? next : deal(items)
+        odds = { favor: S.favor }
         stale = false
         dropping = winner = -1
         if (!same) {
@@ -397,7 +403,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
 
     // The size and middle of each slice, in radians. A slice on its way out shrinks to nothing.
     function layout(out = dropping, t = dropT) {
-        const parts = wheel.map((m, i) => Rules.weight(m, S) * (i === out ? 1 - t : 1))
+        const parts = wheel.map((m, i) => Rules.weight(m, odds) * (i === out ? 1 - t : 1))
         const sum = parts.reduce((a, b) => a + b, 0) || 1
         let at = 0
         const slices = parts.map((p) => {
@@ -629,7 +635,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
                 born = calm() || skip ? -Infinity : performance.now()
                 open = wheel.map((m, k) => k)
             }
-            const index = wheel.indexOf(Rules.draw(open.map((k) => wheel[k]), 1, S, random)[0])
+            const index = wheel.indexOf(Rules.draw(open.map((k) => wheel[k]), 1, odds, random)[0])
             const jump = skip
             if (!jump) {
                 status()
