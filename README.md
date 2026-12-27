@@ -54,3 +54,7 @@ The code is in `src`:
 - `rules.js`: modes and filters, shared by both
 
 Run `node build.js` to rebuild `spin-wheel.json`. It needs Node and nothing else.
+
+## Credits
+
+Made by [curoshi](https://github.com/curoshi) with help from [Claude](https://claude.ai).
