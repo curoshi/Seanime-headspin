@@ -58,8 +58,27 @@ const Rules = (() => {
     const setSeason = (S, season) => { S.season = seasons.some((x) => x[0] === season) ? season : "ANY" }
     const wheelSizes = [5, 10, 15, 20, 30]
     const pullSizes = [1, 5, 10]
+    // How much higher scores are favored. The number is how many times likelier a 90 is than a 60.
+    const favors = [["off", "Off", 1], ["some", "A little", 2], ["lots", "A lot", 4]]
+    const weight = (m, S) => {
+        const times = (favors.find((f) => f[0] === S.favor) || favors[0])[2]
+        const score = Math.min(100, Math.max(40, m.score || 70)) // no score counts as average
+        return Math.pow(times, (score - 60) / 30)
+    }
+    // Picks "n" different titles, each with a chance to match its weight. "random" gives 0 up to 1.
+    const draw = (items, n, S, random) => {
+        const left = items.map((m) => ({ m: m, w: weight(m, S) }))
+        const out = []
+        while (out.length < n && left.length) {
+            let at = random() * left.reduce((sum, x) => sum + x.w, 0)
+            let i = 0
+            while (i < left.length - 1 && at >= left[i].w) at -= left[i++].w
+            out.push(left.splice(i, 1)[0].m)
+        }
+        return out
+    }
     const defaults = () => ({
-        type: "ANIME", mode: "any", season: "ANY", lists: ["PLANNING"], formats: [], need: [], ban: [],
+        type: "ANIME", mode: "any", season: "ANY", favor: "off", lists: ["PLANNING"], formats: [], need: [], ban: [],
         scoreMin: null, scoreMax: null, yearMin: null, yearMax: null, lenMin: null, lenMax: null,
         perPage: 5, wheelSize: 20, pulls: 1, avoidRecent: true, finishedOnly: false, unreleased: false, adult: false,
     })
@@ -73,6 +92,7 @@ const Rules = (() => {
         setSeason(S, S.season)
         S.perPage = S.perPage === 10 ? 10 : 5
         if (!wheelSizes.includes(S.wheelSize)) S.wheelSize = 20
+        if (!favors.some((f) => f[0] === S.favor)) S.favor = "off"
         if (!pullSizes.includes(S.pulls)) S.pulls = 1
         return S
     }
@@ -82,7 +102,7 @@ const Rules = (() => {
         if (S.mode === "almost" && !S.lists.includes("CURRENT") && !S.lists.includes("PAUSED")) S.lists = S.lists.concat("CURRENT", "PAUSED")
     }
     // Presets hold the filters only, not things like the wheel size.
-    const FILTERS = ["mode", "season", "lists", "formats", "need", "ban", "scoreMin", "scoreMax", "yearMin", "yearMax", "lenMin", "lenMax"].concat(checks.map((c) => c[0]))
+    const FILTERS = ["mode", "season", "favor", "lists", "formats", "need", "ban", "scoreMin", "scoreMax", "yearMin", "yearMax", "lenMin", "lenMax"].concat(checks.map((c) => c[0]))
     const PRESET_LIMIT = 12
     const filtersOf = (S) => {
         const f = {}
@@ -126,5 +146,5 @@ const Rules = (() => {
         const gone = new Set(used.filter((h) => h.type === S.type).map((h) => h.id))
         return matching(items, S).filter((m) => !gone.has(m.id))
     }
-    return { HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, pullSizes, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, facts, openLabel, seasons, setSeason, setMode, setType, PRESET_LIMIT, filtersOf, useFilters, sameFilters, matching, pool }
+    return { HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, pullSizes, favors, weight, draw, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, facts, openLabel, seasons, setSeason, setMode, setType, PRESET_LIMIT, filtersOf, useFilters, sameFilters, matching, pool }
 })()

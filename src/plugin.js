@@ -279,7 +279,7 @@ function init() {
                     ctx.toast.warning("No " + (manga ? "manga" : "anime") + " matches this mode and your filters on the Spin page.")
                     return
                 }
-                const m = pool[Math.floor(Math.random() * pool.length)]
+                const m = Rules.draw(pool, 1, settings, Math.random)[0]
                 remember({ id: m.id, type: type, title: m.title, cover: m.cover })
                 ctx.screen.navigateTo(manga ? "/manga/entry" : "/entry", { id: String(m.id) })
                 ctx.toast.info("Picked " + m.title)
@@ -480,6 +480,8 @@ function init() {
                         columns(4, TRAY_FORMATS.map((f) => pill(Rules.formats[f], "format:" + f, S.formats.includes(f)))),
                         muted("Episodes", { margin: "12px 0 6px" }),
                         range("lenMin", "lenMax", S, "Any", "Any"),
+                        muted("Favor higher rated", { margin: "12px 0 6px" }),
+                        columns(3, Rules.favors.map((f) => pill(f[1], "favor:" + f[0], S.favor === f[0]))),
                         tray.div({
                             items: Rules.checks.map((c) => tray.switch({ label: c[1], value: S[c[0]], onChange: "check:" + c[0] }))
                                 .concat(tray.switch({ label: "Show Headspin in the sidebar", value: !sidebarHidden(), onChange: "set-sidebar" })),
@@ -515,6 +517,7 @@ function init() {
         Rules.lists.forEach((l) => ctx.registerEventHandler("list:" + l[0], () => change((S) => { S.lists = Rules.toggle(S.lists, l[0]) })))
         TRAY_GENRES.forEach((g) => ctx.registerEventHandler("genre:" + g, () => change((S) => Rules.cycleGenre(S, g))))
         TRAY_FORMATS.forEach((f) => ctx.registerEventHandler("format:" + f, () => change((S) => { S.formats = Rules.toggle(S.formats, f) })))
+        Rules.favors.forEach((f) => ctx.registerEventHandler("favor:" + f[0], () => change((S) => { S.favor = f[0] })))
         Rules.checks.forEach((c) => ctx.registerEventHandler("check:" + c[0], (e) => change((S) => { S[c[0]] = str(e.value) === "true" })))
         ;["scoreMin", "scoreMax", "yearMin", "yearMax", "lenMin", "lenMax"].forEach((k) => ctx.registerEventHandler("number:" + k, (e) => change((S) => {
             const v = str(e.value).trim()
