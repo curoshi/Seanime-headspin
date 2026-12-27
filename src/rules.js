@@ -57,10 +57,11 @@ const Rules = (() => {
     const seasons = [["ANY", "Any"], ["WINTER", "Winter"], ["SPRING", "Spring"], ["SUMMER", "Summer"], ["FALL", "Fall"]]
     const setSeason = (S, season) => { S.season = seasons.some((x) => x[0] === season) ? season : "ANY" }
     const wheelSizes = [5, 10, 15, 20, 30]
+    const pullSizes = [1, 5, 10]
     const defaults = () => ({
         type: "ANIME", mode: "any", season: "ANY", lists: ["PLANNING"], formats: [], need: [], ban: [],
         scoreMin: null, scoreMax: null, yearMin: null, yearMax: null, lenMin: null, lenMax: null,
-        perPage: 5, wheelSize: 20, avoidRecent: true, finishedOnly: false, unreleased: false, adult: false,
+        perPage: 5, wheelSize: 20, pulls: 1, avoidRecent: true, finishedOnly: false, unreleased: false, adult: false,
     })
     // Fill in saved settings, ignoring anything of the wrong shape.
     const restore = (saved) => {
@@ -72,6 +73,7 @@ const Rules = (() => {
         setSeason(S, S.season)
         S.perPage = S.perPage === 10 ? 10 : 5
         if (!wheelSizes.includes(S.wheelSize)) S.wheelSize = 20
+        if (!pullSizes.includes(S.pulls)) S.pulls = 1
         return S
     }
     const setMode = (S, mode) => {
@@ -106,5 +108,5 @@ const Rules = (() => {
         const gone = new Set(used.filter((h) => h.type === S.type).map((h) => h.id))
         return matching(items, S).filter((m) => !gone.has(m.id))
     }
-    return { HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, facts, openLabel, seasons, setSeason, setMode, setType, matching, pool }
+    return { HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, pullSizes, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, facts, openLabel, seasons, setSeason, setMode, setType, matching, pool }
 })()

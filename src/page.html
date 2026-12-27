@@ -71,7 +71,7 @@ canvas { display: block; width: 100%; height: 100%; will-change: transform; }
 .open .banner { opacity: .5; }
 .row { position: relative; display: flex; align-items: center; width: 100%; padding: 8px 14px; text-align: left; }
 .row:focus-visible { outline-offset: -3px; border-radius: 12px; }
-.num { flex: none; min-width: 24px; margin-right: 10px; font-size: 24px; line-height: 1; font-weight: 800; color: rgba(255,255,255,.45); font-variant-numeric: tabular-nums; transition: color .3s, font-size .3s; }
+.num { flex: none; min-width: 32px; margin-right: 10px; font-size: 24px; line-height: 1; font-weight: 800; color: rgba(255,255,255,.45); font-variant-numeric: tabular-nums; transition: color .3s, font-size .3s; }
 .open .num { color: #b3a8ff; font-size: 32px; }
 .thumb { flex: none; width: 34px; height: 48px; margin-right: 12px; border-radius: 5px; overflow: hidden; background: #1f1f25; transition: width .3s, margin .3s, opacity .2s; }
 .open .thumb { width: 0; margin-right: 6px; opacity: 0; }
@@ -92,6 +92,8 @@ canvas { display: block; width: 100%; height: 100%; will-change: transform; }
 /* A new pick slides in lit up, its number pops, then the glow fades and it's a normal open pick. */
 .enter { animation: slide .45s cubic-bezier(.2,.8,.2,1) both, glow 2.6s ease-out both; }
 .enter .num { animation: pop .5s .2s cubic-bezier(.3,1.5,.5,1) both; }
+.reveal { animation: glow 2.2s ease-out both; }
+#pullBar { justify-content: center; margin-top: 12px; }
 @keyframes slide { from { opacity: 0; transform: translateY(18px); } }
 @keyframes glow { 0%, 45% { border-color: #b3a8ff; box-shadow: 0 0 0 2px rgba(143,125,255,.75), 0 0 28px rgba(124,92,255,.55); background: #1c1838; } }
 @keyframes pop { from { opacity: 0; transform: scale(2.2); } }
@@ -176,7 +178,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             <div class="under">
                 <div id="ticker">Loading your list…</div>
                 <div class="count muted"><span id="count"></span> <button class="link" id="shuffle" hidden>Shuffle</button> <button class="link" id="putBack" hidden>Put them back</button></div>
-                <div class="tools" id="sizeRow"><span class="muted">On the wheel</span><div class="seg" id="wheelSizes" role="group" aria-label="How many titles go on the wheel"></div></div>
+                <div class="tools" id="sizeRow"><span class="muted">Spins</span><div class="seg" id="pullSizes" role="group" aria-label="How many titles to spin for"></div><span class="muted">On the wheel</span><div class="seg" id="wheelSizes" role="group" aria-label="How many titles go on the wheel"></div></div>
             </div>
         </div>
         <div id="picksBox">
@@ -189,6 +191,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             <div id="past" hidden></div>
             <div id="picks" aria-live="polite"></div>
             <div id="nopicks" class="muted">Nothing picked yet. Press Spin and your picks will line up here.</div>
+            <div id="pullBar" class="tools" hidden><span id="pullText"></span><button class="link" id="wholeList">See the whole list</button></div>
             <div id="pager" hidden>
                 <button class="btn" id="firstPage">First</button><button class="btn" id="prevPage">Previous</button>
                 <span class="muted" id="pageText" aria-live="polite"></span>
@@ -269,6 +272,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     let spinning = false
     let selected = null     // id of the pick that is opened up
     let page = 0            // page of picks being shown, from 0
+    let pull = null         // ids from a multi-spin, which are shown together
     let skip = false
     let born = -Infinity    // when the current wheel appeared, for the entrance
     let spunAt = 0
@@ -346,7 +350,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         if (!spinning && loaded) {
             const empty = !data[S.type].length ? "Your " + S.type.toLowerCase() + " list is empty."
                 : !S.lists.length ? "Pick at least one list." : all ? "You've landed on them all" : "Nothing matches. Loosen a filter or pick another list."
-            $("ticker").textContent = winner >= 0 ? wheel[winner].title : !waiting ? empty : "Press Spin to pick one"
+            $("ticker").textContent = winner >= 0 ? wheel[winner].title : !waiting ? empty : "Press Spin to pick " + (Math.min(S.pulls, waiting) > 1 ? Math.min(S.pulls, waiting) : "one")
         }
     }
 
@@ -432,7 +436,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         wheel.forEach((m, i) => {
             const step = slices[i].size
             if (step < .0005) return
-            const dim = winner >= 0 && winner !== i
+            const dim = !spinning && winner >= 0 && winner !== i
             const img = coverOf(m)
             c.save()
             c.rotate(slices[i].mid)   // each slice is drawn as if it were at the top
@@ -540,6 +544,9 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         })
     }
 
+    const pause = (ms) => new Promise((done) => setTimeout(done, ms))
+
+    // Spins once, or several times in a row. Only the first spin is full length.
     async function spin() {
         if (spinning || !data[S.type]) return
         if (stale) buildWheel()
@@ -547,33 +554,71 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             if (fresh().length) buildWheel(true) // the wheel is used up, so deal the next one
             return
         }
+        const total = Math.min(S.pulls, fresh().length)
+        const drops = S.avoidRecent || total > 1 // whether landed slices come off
+        const run = []
         spinning = true
         skip = false
         spunAt = performance.now()
-        if (S.avoidRecent) dropping = winner // the last title landed on comes off
-        dropT = 0
-        winner = -1
-        const open = wheel.map((m, i) => i).filter((i) => i !== dropping)
-        const index = open[randInt(open.length)]
-        status()
-        draw()
-        await turnTo(index, calm() ? 1 : 5200, calm() ? 0 : 6)
-        winner = index
-        settle()
-        born = -Infinity
-        spinning = false
-        draw()
-        land(wheel[winner])
+        pull = total > 1 ? [] : null
+        if (pull) { selected = null; renderPicks() }
+        let batch = []
+        for (let i = 0; i < total; i++) {
+            if (drops) dropping = winner
+            dropT = 0
+            winner = -1
+            let open = wheel.map((m, k) => k).filter((k) => k !== dropping)
+            if (!open.length) { // used up partway through, so deal the next wheel and carry on
+                wheel = sample(fresh().filter((m) => !run.some((x) => x.id === m.id)), S.wheelSize)
+                dropping = -1
+                rot = 0
+                born = calm() || skip ? -Infinity : performance.now()
+                open = wheel.map((m, k) => k)
+            }
+            const index = open[randInt(open.length)]
+            const jump = skip
+            if (!jump) {
+                status()
+                draw()
+                await turnTo(index, calm() ? 1 : i ? 800 : 5200, calm() ? 0 : i ? 1 : 6)
+            }
+            winner = index
+            settle()
+            if (jump) rot = -layout()[winner].mid
+            born = -Infinity
+            run.push(wheel[winner])
+            batch.push(wheel[winner])
+            const last = i === total - 1
+            if (last) spinning = false
+            if (last || !skip) {
+                draw()
+                land(batch, run, last)
+                batch = []
+            }
+            if (!last && !skip) await pause(120)
+        }
     }
 
-    function land(m) {
-        const pick = { id: m.id, type: S.type, title: m.title, cover: m.cover }
-        history = [pick].concat(history.filter((h) => !(h.id === m.id && h.type === S.type))).slice(0, Rules.HISTORY_LIMIT)
-        webview.send("picked", pick)
+    // Adds what was just landed on to the list. "run" is everything from this press of Spin.
+    function land(batch, run, last) {
+        const pick = (m) => ({ id: m.id, type: S.type, title: m.title, cover: m.cover })
+        const ids = batch.map((m) => m.id)
+        history = batch.map(pick).reverse().concat(history.filter((h) => !(h.type === S.type && ids.includes(h.id)))).slice(0, Rules.HISTORY_LIMIT)
+        webview.send("picked", { data: JSON.stringify(run.map(pick)), stamp: stamp() })
+        if (pull) pull = run.map((m) => m.id)
+        else selected = run[0].id
         saveWheel()
         status()
-        selected = m.id
-        renderPicks(true)
+        renderPicks(batch.length)
+        if (!last) return
+        if (pull) { // light the whole pull up together
+            [...$("picks").children].forEach((c, i) => {
+                c.classList.remove("enter")
+                c.getBoundingClientRect()
+                c.style.animationDelay = i * 60 + "ms"
+                c.classList.add("reveal")
+            })
+        }
         if ($("picks").getBoundingClientRect().top > $("stage").getBoundingClientRect().bottom) {
             $("picksBox").scrollIntoView({ behavior: "smooth", block: "nearest" })
         }
@@ -641,36 +686,40 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         })
     }
     const myPicks = () => history.filter((h) => h.type === S.type).reverse() // first pick first, newest last
-    // Shows one page of picks. "added" means the wheel just landed on a new one.
+    // Shows one page of picks, or everything from a multi-spin. "added" is how many just landed.
     function renderPicks(added) {
         const box = $("picks")
         const mine = myPicks()
-        const last = mine[mine.length - 1]
         const pages = Math.max(1, Math.ceil(mine.length / S.perPage))
         page = added ? pages - 1 : Math.min(Math.max(page, 0), pages - 1)
-        const start = page * S.perPage
-        const list = mine.slice(start, start + S.perPage)
+        const numbered = mine.map((h, i) => ({ h: h, number: i + 1 }))
+        const list = pull ? numbered.filter((x) => pull.includes(x.h.id)) : numbered.slice(page * S.perPage, (page + 1) * S.perPage)
         const shown = [...box.children].map((c) => Number(c.dataset.id))
+        const kept = list.length - (added || 0)
         // Keep the cards that are already there, so the open one can shrink smoothly.
-        if (added && shown.length === list.length - 1 && shown.every((id, i) => id === list[i].id)) {
-            box.querySelectorAll(".enter").forEach((c) => c.classList.remove("enter"))
-            box.append(pickCard(last, mine.length))
-        } else box.replaceChildren(...list.map((h, i) => pickCard(h, start + i + 1)))
+        if (added && shown.length === kept && shown.every((id, i) => id === list[i].h.id)) {
+            box.querySelectorAll(".enter, .reveal").forEach((c) => c.classList.remove("enter", "reveal"))
+            box.append(...list.slice(kept).map((x) => pickCard(x.h, x.number)))
+        } else box.replaceChildren(...list.map((x) => pickCard(x.h, x.number)))
         // "Read more" only where the text is actually cut off.
         box.querySelectorAll(".more").forEach((b) => {
             const t = b.previousElementSibling
             if (t.scrollHeight <= t.clientHeight + 1) b.remove()
         })
-        $("nopicks").hidden = mine.length > 0
+        $("nopicks").hidden = list.length > 0
+        $("nopicks").textContent = pull && spinning ? "Spinning for " + Math.min(S.pulls, fresh().length) + "\u2026" : "Nothing picked yet. Press Spin and your picks will line up here."
+        $("pullBar").hidden = !pull || spinning || !list.length
+        $("pullText").textContent = pull ? "Your " + list.length + " new picks" : ""
+        $("wholeList").hidden = mine.length <= list.length
         $("perPage").hidden = $("clear").hidden = !mine.length
         renderPast()
-        $("pager").hidden = pages < 2
+        $("pager").hidden = pages < 2 || !!pull
         $("pageText").textContent = "Page " + (page + 1) + " of " + pages
         $("firstPage").disabled = $("prevPage").disabled = page === 0
         $("nextPage").disabled = $("lastPage").disabled = page === pages - 1
         $("sizes").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.size) === S.perPage)))
         if (added) {
-            box.lastChild.classList.add("enter")
+            for (let i = Math.max(0, kept); i < box.children.length; i++) box.children[i].classList.add("enter")
             box.lastChild.getBoundingClientRect() // start from closed, so it opens with an animation
         }
         select(selected)
@@ -701,6 +750,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     }
 
     function showLatest() {
+        pull = null
         const mine = myPicks()
         page = Math.ceil(mine.length / S.perPage) - 1
         selected = mine.length ? mine[mine.length - 1].id : null
@@ -752,15 +802,19 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         $("active").textContent = active ? active + " on" : ""
     }
 
-    $("wheelSizes").replaceChildren(...Rules.wheelSizes.map((n) => {
-        const b = el("button", "", String(n))
-        b.dataset.size = n
-        b.onclick = () => { if (S.wheelSize !== n) { S.wheelSize = n; changed() } }
-        return b
-    }))
-    function renderSizes() {
-        $("wheelSizes").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.size) === S.wheelSize)))
+    // Rows of buttons where one number is on.
+    function sizeButtons(box, options, key, after) {
+        $(box).replaceChildren(...options.map((n) => {
+            const b = el("button", "", String(n))
+            b.dataset.size = n
+            b.onclick = () => { if (S[key] !== n) { S[key] = n; after() } }
+            return b
+        }))
+        return () => $(box).querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.size) === S[key])))
     }
+    const showWheelSize = sizeButtons("wheelSizes", Rules.wheelSizes, "wheelSize", () => changed())
+    const showPulls = sizeButtons("pullSizes", Rules.pullSizes, "pulls", () => { remember(); renderSizes(); status() })
+    function renderSizes() { showWheelSize(); showPulls() }
 
     // Saved right away, so nothing is lost by leaving the page. Messages can arrive
     // out of order, so each one is stamped and the plugin ignores older ones.
@@ -822,14 +876,15 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     }
     $("shuffle").onclick = () => { if (!spinning) buildWheel(true) }
     $("refresh").onclick = () => { if (!spinning) request(true) }
-    $("reset").onclick = () => { S = Object.assign(defaults(), { type: S.type, perPage: S.perPage, wheelSize: S.wheelSize }); changed() }
-    const goTo = (n) => { page = n; renderPicks() }
+    $("reset").onclick = () => { S = Object.assign(defaults(), { type: S.type, perPage: S.perPage, wheelSize: S.wheelSize, pulls: S.pulls }); changed() }
+    const goTo = (n) => { pull = null; page = n; renderPicks() }
     $("firstPage").onclick = () => goTo(0)
     $("prevPage").onclick = () => goTo(page - 1)
     $("nextPage").onclick = () => goTo(page + 1)
-    $("lastPage").onclick = showLatest
+    $("lastPage").onclick = $("wholeList").onclick = showLatest
     $("sizes").querySelectorAll("button").forEach((b) => {
         b.onclick = () => {
+            pull = null
             const first = page * S.perPage // stay on the picks that are being looked at
             S.perPage = Number(b.dataset.size)
             page = Math.floor(first / S.perPage)

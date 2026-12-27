@@ -179,8 +179,18 @@ function init() {
             }
         })
 
+        // The titles landed on, oldest first. A multi-spin sends its whole run each time, so a late
+        // message can be skipped without losing anything.
+        let pickedStamp = 0
         view.channel.on("picked", (msg) => {
-            remember({ id: num(msg.id), type: mediaType(msg.type), title: str(msg.title), cover: str(msg.cover) })
+            const stamp = num(msg.stamp) || 0
+            if (stamp < pickedStamp) return
+            pickedStamp = stamp
+            try {
+                JSON.parse(str(msg.data)).forEach((p) => remember({ id: num(p.id), type: mediaType(p.type), title: str(p.title), cover: str(p.cover) }))
+            } catch (e) {
+                console.error("Could not read the picks", e)
+            }
         })
 
         view.channel.on("clearPicks", (msg) => {
