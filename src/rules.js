@@ -6,7 +6,7 @@ const Rules = (() => {
         return Math.max(0, m.total - (again ? 0 : m.progress))
     }
     const leftMinutes = (m) => { const n = left(m); return n && m.minutes ? n * m.minutes : null }
-    const thisYear = new Date().getFullYear()
+    const thisYear = () => new Date().getFullYear() // asked each time, since Seanime can stay open over New Year
     const modes = {
         any: () => true,
         surprise: (m) => m.score >= 75 && !m.progress,
@@ -16,7 +16,7 @@ const Rules = (() => {
         weekend: (m, manga) => manga ? left(m) > 15 && left(m) <= 80 : leftMinutes(m) > 150 && leftMinutes(m) <= 720,
         long: (m, manga) => manga ? left(m) > 80 : leftMinutes(m) > 720,
         almost: (m) => m.progress > 0 && left(m) > 0 && m.list !== "COMPLETED" && m.list !== "REPEATING" && left(m) <= Math.max(3, m.total * .25),
-        new: (m) => m.year >= thisYear - 1,
+        new: (m) => m.year >= thisYear() - 1,
         "90s": (m) => m.year >= 1990 && m.year < 2000 && m.score >= 70,
         "00s": (m) => m.year >= 2000 && m.year < 2010 && m.score >= 70,
         dusty: (m) => m.added > 0 && m.added < Date.now() / 1000 - 31536000,
@@ -56,10 +56,11 @@ const Rules = (() => {
     }
     const seasons = [["ANY", "Any"], ["WINTER", "Winter"], ["SPRING", "Spring"], ["SUMMER", "Summer"], ["FALL", "Fall"]]
     const setSeason = (S, season) => { S.season = seasons.some((x) => x[0] === season) ? season : "ANY" }
+    const wheelSizes = [5, 10, 15, 20, 30]
     const defaults = () => ({
         type: "ANIME", mode: "any", season: "ANY", lists: ["PLANNING"], formats: [], need: [], ban: [],
         scoreMin: null, scoreMax: null, yearMin: null, yearMax: null, lenMin: null, lenMax: null,
-        perPage: 5, avoidRecent: true, finishedOnly: false, unreleased: false, adult: false,
+        perPage: 5, wheelSize: 20, avoidRecent: true, finishedOnly: false, unreleased: false, adult: false,
     })
     // Fill in saved settings, ignoring anything of the wrong shape.
     const restore = (saved) => {
@@ -70,6 +71,7 @@ const Rules = (() => {
         if (!modes[S.mode]) S.mode = "any"
         setSeason(S, S.season)
         S.perPage = S.perPage === 10 ? 10 : 5
+        if (!wheelSizes.includes(S.wheelSize)) S.wheelSize = 20
         return S
     }
     const setMode = (S, mode) => {
@@ -105,5 +107,5 @@ const Rules = (() => {
         const fresh = all.filter((m) => !history.slice(0, SKIP).some((h) => h.type === S.type && h.id === m.id))
         return fresh.length ? fresh : all
     }
-    return { HISTORY_LIMIT, left, leftMinutes, thisYear, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, facts, openLabel, seasons, setSeason, setMode, setType, pool }
+    return { HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, facts, openLabel, seasons, setSeason, setMode, setType, pool }
 })()

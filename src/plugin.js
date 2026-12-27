@@ -427,6 +427,7 @@ function init() {
         })
         ctx.registerEventHandler("clear-picks", () => {
             save("history", [])
+            send("cleared", {}) // the wheel page may be open
             picks = []
             tray.update()
         })

@@ -45,7 +45,7 @@ Download [`spin-wheel.json`](spin-wheel.json) and put it in the `extensions` fol
 
 | | |
 | --- | --- |
-| **A wheel of cover art** | Every slice is a title from your lists. Press **Skip** if you can't wait for it to stop. |
+| **A wheel of cover art** | Every slice is a title from your lists. Put 5, 10, 15, 20 or 30 on it, and press **Skip** if you can't wait for it to stop. |
 | **Picks that line up** | Each one is numbered in the order you pulled it. Click any of them to open it up. |
 | **Picks up where you left off** | If you've started a show, the button tells you which episode is next. |
 | **12 modes** | From a quick watch to a long journey. See the [full list](#modes). |
