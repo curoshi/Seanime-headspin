@@ -4,7 +4,7 @@
 
 A [Seanime](https://seanime.app) plugin that picks your next anime or manga from your AniList lists. Inspired by [spin.moe](https://spin.moe).
 
-![The Spin page, showing the wheel with options on both sides and numbered picks below](images/wheel.png)
+![The Spin page, showing the wheel, numbered picks beside it and options below](images/wheel.png)
 
 *The covers in these screenshots are placeholders.*
 
@@ -14,7 +14,7 @@ A [Seanime](https://seanime.app) plugin that picks your next anime or manga from
 - **Tray menu:** open a random anime or manga, and change the options without leaving the page you're on.
 - **12 modes:** Surprise me, Highly rated, Quick watch, Weekend watch, Long journey, Almost finished, 90s classics and more.
 - **Filters:** list, season, score, year, genre, format and episode count. Click a genre once to require it, twice to exclude it.
-- **Your picks** stack up as numbered cards, newest first. They're skipped on later spins unless you turn that off.
+- **Your picks** line up in order as numbered cards. Click one to open it up. They're skipped on later spins unless you turn that off.
 
 <img src="images/tray.png" width="760" alt="The tray menu, with options on the left and numbered picks on the right">
 
@@ -26,7 +26,7 @@ You need Seanime 3.4 or newer and an AniList login.
 2. Paste this link and install it:
 
    ```
-   https://raw.githubusercontent.com/curoshi/headspin/main/spin-wheel.json
+   https://raw.githubusercontent.com/curoshi/Seanime-headspin/main/spin-wheel.json
    ```
 
 3. Find Headspin under "Permissions required" and click **Grant**.

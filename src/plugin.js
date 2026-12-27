@@ -257,10 +257,12 @@ function init() {
         const rangeText = (lo, hi, a, b, none) => (lo === null && hi === null ? none : (lo === null ? a : lo) + " \u2013 " + (hi === null ? b : hi))
 
         // ---- Picks shown in the tray ----
-        const TRAY_PICKS = 6
+        const TRAY_PICKS = 8
+        let openPick = -1 // which pick is opened up; the rest stay small
         let picks = null // worked out when the menu opens, so changing an option stays quick
         function loadPicks() {
-            const history = load("history", []).slice(0, TRAY_PICKS)
+            const all = load("history", [])
+            const history = all.slice(0, TRAY_PICKS).reverse() // newest at the bottom
             const found = {}
             ;["ANIME", "MANGA"].forEach((type) => {
                 if (!history.some((h) => h.type === type)) return
@@ -271,15 +273,26 @@ function init() {
                     console.error("Could not load details for recent picks", e)
                 }
             })
-            picks = history.map((h) => ({ pick: h, item: found[h.type + h.id] }))
+            picks = history.map((h, i) => ({ pick: h, item: found[h.type + h.id], number: all.length - history.length + i + 1 }))
+            openPick = picks.length - 1
         }
         function pickCard(p, i) {
             const m = p.item
             const manga = p.pick.type === "MANGA"
-            const first = i === 0
+            const first = i === openPick
+            const number = (style) => text(String(p.number), Object.assign({ width: "auto", lineHeight: "1", fontWeight: "800" }, style))
+            if (!first) {
+                const small = [number({ fontSize: "22px", minWidth: "30px", color: "rgba(255,255,255,0.45)" })]
+                if (p.pick.cover) small.push(tray.img({ src: p.pick.cover, alt: "", style: { width: "30px", height: "42px", objectFit: "cover", borderRadius: "5px", flex: "none" } }))
+                small.push(text(p.pick.title, { flex: "1", minWidth: "0", fontSize: "14px", fontWeight: "600", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }))
+                return tray.div({
+                    items: small, onClick: "select:" + i,
+                    style: { display: "flex", alignItems: "center", gap: "10px", padding: "7px 14px", border: LINE, borderRadius: "12px", background: "rgba(255,255,255,0.03)", cursor: "pointer" },
+                })
+            }
             const style = {
                 position: "relative", overflow: "hidden", borderRadius: "14px", padding: "14px", backgroundColor: "#101013",
-                border: first ? "1px solid rgba(143,125,255,0.6)" : LINE,
+                border: "1px solid rgba(143,125,255,0.6)",
             }
             if (m && m.banner) Object.assign(style, {
                 backgroundImage: "linear-gradient(rgba(16,16,19,0.55), #101013 85%), url(" + JSON.stringify(m.banner) + ")",
@@ -296,7 +309,7 @@ function init() {
                 label: m ? Rules.openLabel(m, manga) : "Open", onClick: "pick:" + i,
                 style: { marginTop: "10px", height: "32px", borderRadius: "8px", border: "0", background: "#6152df", color: "#ffffff", fontSize: "13px", fontWeight: "600" },
             }))
-            const parts = [text(String(i + 1), { position: "absolute", top: "10px", right: "14px", width: "auto", fontSize: "30px", lineHeight: "1", fontWeight: "800", color: first ? "#b3a8ff" : "rgba(255,255,255,0.4)" })]
+            const parts = [number({ position: "absolute", top: "10px", right: "14px", fontSize: "30px", color: "#b3a8ff" })]
             const inner = [tray.div({ items: info, style: { minWidth: "0", flex: "1" } })]
             if (p.pick.cover) inner.unshift(tray.img({ src: p.pick.cover, alt: "", style: { width: "88px", height: "132px", objectFit: "cover", borderRadius: "8px", flex: "none" } }))
             parts.push(tray.div({ items: inner, style: { display: "flex", gap: "14px", alignItems: "flex-start" } }))
@@ -309,7 +322,7 @@ function init() {
             return tray.stack([
                 tray.div({ items: top, style: { display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: "40px" } }),
             ].concat(picks.length ? picks.map(pickCard) : [
-                tray.div({ items: [muted("Nothing picked yet. Your picks will stack up here.")], style: { border: "1px dashed rgba(255,255,255,0.12)", borderRadius: "14px", padding: "28px 16px", textAlign: "center" } }),
+                tray.div({ items: [muted("Nothing picked yet. Your picks will line up here.")], style: { border: "1px dashed rgba(255,255,255,0.12)", borderRadius: "14px", padding: "28px 16px", textAlign: "center" } }),
             ]), { gap: 2.5 })
         }
 
@@ -408,6 +421,10 @@ function init() {
             if (!p) return
             tray.close()
             ctx.screen.navigateTo(p.pick.type === "MANGA" ? "/manga/entry" : "/entry", { id: String(p.pick.id) })
+        })
+        for (let i = 0; i < TRAY_PICKS; i++) ctx.registerEventHandler("select:" + i, () => {
+            openPick = i
+            tray.update()
         })
         ctx.registerEventHandler("clear-picks", () => {
             save("history", [])
