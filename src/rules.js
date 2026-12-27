@@ -80,7 +80,7 @@ const Rules = (() => {
     const defaults = () => ({
         type: "ANIME", mode: "any", season: "ANY", favor: "off", lists: ["PLANNING"], formats: [], need: [], ban: [],
         scoreMin: null, scoreMax: null, yearMin: null, yearMax: null, lenMin: null, lenMax: null,
-        perPage: 5, wheelSize: 20, pulls: 1, avoidRecent: true, finishedOnly: false, unreleased: false, adult: false,
+        perPage: 5, wheelSize: 20, pulls: 1, sound: false, avoidRecent: true, finishedOnly: false, unreleased: false, adult: false,
     })
     // Fill in saved settings, ignoring anything of the wrong shape.
     const restore = (saved) => {

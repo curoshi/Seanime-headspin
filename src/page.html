@@ -49,6 +49,11 @@ canvas { display: block; width: 100%; height: 100%; will-change: transform; }
 #ticker { font-size: 17px; font-weight: 600; min-height: 26px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 #sizeRow { justify-content: center; margin-top: 12px; }
+.icon { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); }
+.icon:hover { color: var(--text); background: var(--fill); }
+.icon .on, .icon[aria-pressed=true] .off { display: none; }
+.icon[aria-pressed=true] { color: var(--brand); }
+.icon[aria-pressed=true] .on { display: inline; }
 #picksHead h2 { margin: 0; }
 #picksHead { align-items: center; margin-bottom: 12px; }
 #picks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
@@ -183,7 +188,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             <div class="under">
                 <div id="ticker">Loading your list…</div>
                 <div class="count muted"><span id="count"></span> <button class="link" id="shuffle" hidden>Shuffle</button> <button class="link" id="putBack" hidden>Put them back</button></div>
-                <div class="tools" id="sizeRow"><span class="muted">Spins</span><div class="seg" id="pullSizes" role="group" aria-label="How many titles to spin for"></div><span class="muted">On the wheel</span><div class="seg" id="wheelSizes" role="group" aria-label="How many titles go on the wheel"></div></div>
+                <div class="tools" id="sizeRow"><span class="muted">Spins</span><div class="seg" id="pullSizes" role="group" aria-label="How many titles to spin for"></div><span class="muted">On the wheel</span><div class="seg" id="wheelSizes" role="group" aria-label="How many titles go on the wheel"></div><button class="icon" id="sound" title="Sound"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="on" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="off" d="m16 9 6 6M22 9l-6 6"/></svg></button></div>
             </div>
         </div>
         <div id="picksBox">
@@ -516,6 +521,44 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         return 0
     }
 
+    // ---- Sound ----
+    // Made on the spot, so there are no sound files. Off unless it's turned on.
+    let audio = null
+    let lastTick = 0
+    function wakeSound() { // browsers only allow sound after a click, so this runs from one
+        const Audio = window.AudioContext || window.webkitAudioContext
+        if (!S.sound || !Audio) return
+        try {
+            audio = audio || new Audio()
+            if (audio.state === "suspended") audio.resume().catch(() => {})
+        } catch (e) {
+            audio = null
+        }
+    }
+    function beep(from, to, seconds, volume, delay = 0) {
+        if (!S.sound || !audio) return
+        const at = audio.currentTime + delay
+        const osc = audio.createOscillator(), gain = audio.createGain()
+        osc.type = "triangle"
+        osc.frequency.setValueAtTime(from, at)
+        osc.frequency.exponentialRampToValueAtTime(to, at + seconds)
+        gain.gain.setValueAtTime(volume, at)
+        gain.gain.exponentialRampToValueAtTime(.0001, at + seconds)
+        osc.connect(gain).connect(audio.destination)
+        osc.start(at)
+        osc.stop(at + seconds + .02)
+    }
+    function tick() {
+        const now = performance.now()
+        if (now - lastTick < 40) return // at full speed they'd blur into a buzz
+        lastTick = now
+        beep(1500, 700, .03, .05)
+    }
+    function chime() {
+        beep(660, 655, .22, .07)
+        beep(990, 985, .35, .07, .09)
+    }
+
     // ---- Spinning ----
     // Takes the dropped slice out for good, without the others visibly moving.
     function settle() {
@@ -534,6 +577,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             const nudge = (Math.random() - .5) * Math.min(goal.size, .9) * .7
             const travel = wrap(nudge - goal.mid - from) + TAU * turns
             const t0 = performance.now()
+            let under = underPointer()
             const frame = (now) => {
                 const p = skip ? 1 : Math.min(1, Math.max(0, (now - t0) / length))
                 if (dropping >= 0 && dropT < 1) {
@@ -543,7 +587,10 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
                 }
                 rot = from + travel * (1 - Math.pow(1 - p, 4))
                 turn()
-                $("ticker").textContent = wheel[underPointer()].title
+                const at = underPointer()
+                if (at !== under && !skip) tick()
+                under = at
+                $("ticker").textContent = wheel[at].title
                 if (p < 1) requestAnimationFrame(frame)
                 else done()
             }
@@ -618,6 +665,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         status()
         renderPicks(batch.length)
         if (!last) return
+        chime()
         if (pull) { // light the whole pull up together
             [...$("picks").children].forEach((c, i) => {
                 c.classList.remove("enter")
@@ -823,7 +871,19 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     }
     const showWheelSize = sizeButtons("wheelSizes", Rules.wheelSizes, "wheelSize", () => changed())
     const showPulls = sizeButtons("pullSizes", Rules.pullSizes, "pulls", () => { remember(); renderSizes(); status() })
-    function renderSizes() { showWheelSize(); showPulls() }
+    function renderSizes() {
+        showWheelSize()
+        showPulls()
+        $("sound").setAttribute("aria-pressed", String(S.sound))
+        $("sound").setAttribute("aria-label", S.sound ? "Sound is on" : "Sound is off")
+    }
+    $("sound").onclick = () => {
+        S.sound = !S.sound
+        remember()
+        renderSizes()
+        wakeSound()
+        chime() // so you hear what you turned on
+    }
 
     // ---- Presets ----
     let naming = null       // null, "new", or the id of the preset being renamed
@@ -966,7 +1026,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     }))
     CHECKS.forEach((k) => { $(k).onchange = () => { S[k] = $(k).checked; changed() } })
     $("spin").onclick = () => {
-        if (!spinning) spin()
+        if (!spinning) { wakeSound(); spin() }
         else if (performance.now() - spunAt > 400) skip = true // a double click on Spin shouldn't skip
     }
     $("shuffle").onclick = () => { if (!spinning) buildWheel(true) }

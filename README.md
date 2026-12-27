@@ -53,6 +53,7 @@ Download [`spin-wheel.json`](spin-wheel.json) and put it in the `extensions` fol
 | **Spin for 1, 5 or 10** | The first spin is full length and the rest fly by, then you see the whole pull together. |
 | **Presets** | Save a set of filters under a name and bring it back in one click, from the wheel or the tray. |
 | **Favor higher rated** | Optional. Better-rated titles get bigger slices, so you can see the odds. |
+| **Tick sounds** | Off by default. Turn them on with the speaker button and the wheel clicks as it slows down. |
 | **No repeats** | A title comes off the wheel once you land on it, so the wheel shrinks as you go. When it's used up, the next one is dealt. |
 | **Lists you can swap** | **Clear** puts everything back on the wheel and saves your picks under **Past lists**, so you can switch back to them. |
 | **Manga too** | Switch tabs and spin for something to read. |
