@@ -1,0 +1,37 @@
+# What's new
+
+## 1.18
+
+- Flip the cards yourself, in any order, or set **Flip** to **For me**
+- Show scores out of 100, 10 or 5
+- Tray: a count of what's left to pick from, **Just pick one**, **Reset**, **Remove** and sequel notes
+- Fixed the page shifting when you open a pick or click an option
+- Fixed **Skip** sometimes being ignored while a card was turning over
+
+## 1.17
+
+- Sequel check: a note when there's an earlier season you haven't finished
+
+## 1.16
+
+- Cards, with rarities
+
+## 1.15
+
+- Tick sounds
+
+## 1.14
+
+- Favor higher rated titles
+
+## 1.13
+
+- Presets, and **Undo** after a reset
+
+## 1.12
+
+- Spin for 1, 5 or 10 at once
+
+## 1.11
+
+- No repeats, and past lists you can swap back to

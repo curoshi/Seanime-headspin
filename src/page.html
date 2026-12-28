@@ -378,7 +378,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
 
     const fresh = () => Rules.pool(data[S.type] || [], S, history.concat(removed))
     // The landed slice stays on show until the next spin, but it no longer counts.
-    const slicesLeft = () => wheel.length - (winner >= 0 && S.avoidRecent ? 1 : 0)
+    const slicesLeft = () => wheel.length - (dropping >= 0 || (winner >= 0 && S.avoidRecent) ? 1 : 0)
     // Which options the wheel was dealt with. When they change, a new wheel is needed.
     const signature = () => JSON.stringify([S.mode, S.season, S.favor, S.lists, S.formats, S.need, S.ban, S.wheelSize].concat(NUMBERS.map((k) => S[k]), CHECKS.map((k) => S[k])))
 

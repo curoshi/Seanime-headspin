@@ -1,16 +1,18 @@
 <p align="center">
-  <img src="images/banner.png" alt="Headspin. Spin a wheel to pick your next anime or manga in Seanime.">
+  <img src="images/banner.png" alt="Headspin. Spin a wheel or flip a card to find your next anime or manga in Seanime.">
 </p>
 
 <p align="center">
   <a href="#install"><b>Install</b></a> &nbsp;·&nbsp;
+  <a href="#cards">Cards</a> &nbsp;·&nbsp;
   <a href="#features">Features</a> &nbsp;·&nbsp;
+  <a href="#in-the-tray">Tray</a> &nbsp;·&nbsp;
   <a href="#modes">Modes</a> &nbsp;·&nbsp;
-  <a href="#permissions">Permissions</a> &nbsp;·&nbsp;
-  <a href="#build-it-yourself">Build it yourself</a>
+  <a href="#questions">Questions</a> &nbsp;·&nbsp;
+  <a href="CHANGELOG.md">What's new</a>
 </p>
 
-Can't decide what to watch? Headspin is a plugin for [Seanime](https://seanime.app) that picks something from your own AniList lists. Set a mood, spin the wheel, and open what it lands on.
+Can't decide what to watch? Headspin is a plugin for [Seanime](https://seanime.app) that picks something from your own AniList lists. Set a mood, spin the wheel or draw a card, and open what you land on.
 
 <p align="center">
   <img src="images/demo.webp" alt="The wheel spins, lands on a title, and the pick slides in beside it">
@@ -41,42 +43,64 @@ Download [`spin-wheel.json`](spin-wheel.json) and put it in the `extensions` fol
 
 </details>
 
-## Features
+## Cards
 
-| | |
-| --- | --- |
-| **A wheel of cover art** | Every slice is a title from your lists. Put 5, 10, 15, 20 or 30 on it, and press **Skip** if you can't wait for it to stop. |
-| **Picks that line up** | Each one is numbered in the order you pulled it. Click any of them to open it up. |
-| **Picks up where you left off** | If you've started a show, the button tells you which episode is next. |
-| **Sequel check** | Land on a season 2 without finishing season 1 and it tells you where to start. |
-| **12 modes** | From a quick watch to a long journey. See the [full list](#modes). |
-| **Filters** | List, season, score, year, format, length and genre. Click a genre once to require it, twice to exclude it. |
-| **Spin for 1, 5 or 10** | The first spin is full length and the rest fly by, then you see the whole pull together. |
-| **Presets** | Save a set of filters under a name and bring it back in one click, from the wheel or the tray. |
-| **Favor higher rated** | Optional. Better-rated titles get bigger slices, so you can see the odds. |
-| **Tick sounds** | Off by default. Turn them on with the speaker button and the wheel clicks as it slows down. |
-| **Or draw cards** | Switch to **Cards** for a deck that shuffles, fans out and lets you flip one, or deals 5 or 10 at once. Scores decide the rarity: Common, Rare, Epic or Legendary. |
-| **No repeats** | A title comes off the wheel once you land on it, so the wheel shrinks as you go. When it's used up, the next one is dealt. |
-| **Lists you can swap** | **Clear** puts everything back on the wheel and saves your picks under **Past lists**, so you can switch back to them. |
-| **Manga too** | Switch tabs and spin for something to read. |
+Switch from **Wheel** to **Cards** at the top of the page. The deck shuffles, then you pick one from the fan, or get 5 or 10 dealt out to flip in any order. Prefer to sit back? Set **Flip** to **For me**.
+
+<p align="center">
+  <img src="images/cards.webp" alt="A deck shuffles and fans out, one card is flipped, then five are dealt and flipped one by one">
+</p>
+
+Scores decide the rarity:
+
+| Legendary | Epic | Rare | Common |
+| :---: | :---: | :---: | :---: |
+| 85 and up | 78 to 84 | 70 to 77 | Below 70, or no score |
+
+## Features
 
 <p align="center">
   <img src="images/wheel.png" alt="The Headspin page, with the wheel, numbered picks and options">
 </p>
 
-### As cards
+**Picking**
 
-<p align="center">
-  <img src="images/cards.webp" alt="A deck shuffles and fans out, one card is flipped, then five are dealt and turned over">
-</p>
+| | |
+| --- | --- |
+| **1, 5 or 10 at once** | The first spin is full length and the rest fly by. **Skip** jumps to the end. |
+| **Up to 30 titles** | Put 5, 10, 15, 20 or 30 on the wheel or in the deck. |
+| **No repeats** | A title comes off once you land on it. When they run out, a new wheel is dealt. |
+| **Favor higher rated** | Optional. Better-rated titles get bigger slices, so you can see the odds. |
+| **Tick sounds** | Off by default. Turn them on with the speaker button. |
 
-### In the tray
+**Choosing what's on it**
 
-Open a random anime or manga from any page, without going to the wheel. To keep it handy, click **Tray Plugins** in the sidebar and pin Headspin. If the tray is all you need, you can hide the sidebar button under **Advanced**.
+| | |
+| --- | --- |
+| **12 modes** | From a quick watch to a long journey. See the [full list](#modes). |
+| **Filters** | List, season, score, year, format, length and genre. Click a genre once to require it, twice to exclude it. |
+| **Presets** | Save a set of filters under a name and bring it back in one click. |
+| **Your kind of score** | Show scores out of 100, 10 or 5. |
+| **Manga too** | Switch tabs and spin for something to read. |
+
+**After you land**
+
+| | |
+| --- | --- |
+| **Numbered picks** | They line up in the order you got them. Click one to open it up. |
+| **Continue where you left off** | If you've started a show, the button tells you which episode is next. |
+| **Sequel check** | Land on a season 2 without finishing season 1 and it tells you where to start. |
+| **Past lists** | **Clear** starts over and keeps your old picks, so you can swap back to them. |
+
+## In the tray
+
+Pick something from any page in Seanime. **Random anime** takes you straight to it, and **Just pick one** adds it to your list so you can keep going. Your presets and filters are there too, with a count of what's left to pick from.
 
 <p align="center">
   <img src="images/tray.png" width="760" alt="The tray menu, with options on the left and numbered picks on the right">
 </p>
+
+To keep it handy, click **Tray Plugins** in the sidebar and pin Headspin. If the tray is all you need, you can hide the sidebar button under **Advanced**.
 
 <p align="center"><sub>The titles and artwork in these pictures are made up.</sub></p>
 
@@ -97,22 +121,60 @@ Open a random anime or manga from any page, without going to the wheel. To keep 
 | 2000s classics | From the 2000s, scored 70 or higher |
 | Gathering dust | On your list for over a year |
 
-## Permissions
+## Questions
+
+<details>
+<summary><b>Does it work on my phone?</b></summary>
+
+<br>
+
+Not in the Tenji app, which can't show plugin pages. You can open Seanime in your phone's browser instead and use Headspin from there.
+
+</details>
+
+<details>
+<summary><b>Why does it say nothing matches?</b></summary>
+
+<br>
+
+Only **Planning** is turned on at first. Turn on more lists, loosen a filter, or click **Reset all options**.
+
+</details>
+
+<details>
+<summary><b>I landed on everything. How do I start over?</b></summary>
+
+<br>
+
+Click **Put them back** or **Clear**. Your picks are saved under **Past lists**.
+
+</details>
+
+<details>
+<summary><b>Does it change my AniList?</b></summary>
+
+<br>
+
+No, it only reads it. It needs two permissions:
 
 | Permission | Why |
 | --- | --- |
-| AniList | To read your lists and look for earlier seasons. Headspin never changes them. |
-| Storage | To remember your options and picks. |
+| AniList | To read your lists and look for earlier seasons |
+| Storage | To remember your options and picks |
 
-It makes no network requests of its own.
+Everything it saves stays in Seanime. Cover art loads from AniList, like it does in the rest of the app.
+
+</details>
+
+Found a bug or have an idea? [Open an issue](https://github.com/curoshi/Seanime-headspin/issues).
 
 ## Build it yourself
 
 The code is in `src`:
 
 - `plugin.js` is the plugin, including the tray menu
-- `page.html` is the wheel page
-- `rules.js` has the modes and filters, shared by both
+- `page.html` is the page with the wheel and cards
+- `rules.js` has the modes, filters and odds, shared by both
 
 Run `node build.js` to rebuild `spin-wheel.json`. You only need Node.
 
