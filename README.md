@@ -3,6 +3,7 @@
 </p>
 
 <p align="center">
+  <a href="https://curoshi.github.io/Seanime-headspin/"><b>Use it in your browser</b></a> &nbsp;·&nbsp;
   <a href="#install"><b>Install</b></a> &nbsp;·&nbsp;
   <a href="#cards">Cards</a> &nbsp;·&nbsp;
   <a href="#features">Features</a> &nbsp;·&nbsp;
@@ -12,11 +13,23 @@
   <a href="CHANGELOG.md">What's new</a>
 </p>
 
-Can't decide what to watch? Headspin is a plugin for [Seanime](https://seanime.app) that picks something from your own AniList lists. Set a mood, spin the wheel or draw a card, and open what you land on.
+Can't decide what to watch? Headspin is a plugin for [Seanime](https://seanime.app) that picks something for you, from your own lists or from everything on AniList. Set a mood, spin the wheel or draw a card, and open what you land on.
 
 <p align="center">
   <img src="images/demo.webp" alt="The wheel spins, lands on a title, and the pick slides in beside it">
 </p>
+
+## On the web
+
+No Seanime? Use it at **[curoshi.github.io/Seanime-headspin](https://curoshi.github.io/Seanime-headspin/)**, on a phone too.
+
+| | |
+| --- | --- |
+| **AniList** | Type your username. Your list has to be public. |
+| **MyAnimeList** | Download your list from [MyAnimeList's export page](https://myanimelist.net/panel.php?go=export) and add the file. |
+| **No account** | Pick from everything on AniList. |
+
+Your picks and options stay in your browser.
 
 ## Install
 
@@ -77,7 +90,8 @@ Scores decide the rarity:
 
 | | |
 | --- | --- |
-| **12 modes** | From a quick watch to a long journey. See the [full list](#modes). |
+| **My lists or everything** | Pick from your own lists, or from everything on AniList, with or without the titles you already have. |
+| **13 modes** | From a quick watch to a long journey. See the [full list](#modes). |
 | **Filters** | List, season, score, year, format, length and genre. Click a genre once to require it, twice to exclude it. |
 | **Presets** | Save a set of filters under a name and bring it back in one click. |
 | **Your kind of score** | Show scores out of 100, 10 or 5. |
@@ -110,16 +124,17 @@ To keep it handy, click **Tray Plugins** in the sidebar and pin Headspin. If the
 | --- | --- |
 | Anything | Everything that passes your filters |
 | Surprise me | Titles you haven't started, scored 75 or higher |
+| Hidden gems | Scored 75 or higher, and on few people's lists |
 | Highly rated | Scored 80 or higher |
 | Poorly rated | Scored below 60 |
 | Quick watch | 2.5 hours or less left, or 15 chapters or fewer |
 | Weekend watch | 2.5 to 12 hours left, or 16 to 80 chapters |
 | Long journey | More than 12 hours or 80 chapters left |
-| Almost finished | Started, with a quarter or less to go |
+| Almost finished | Started, with a quarter or less to go (your lists only) |
 | Newest | Released this year or last year |
 | 90s classics | From the 1990s, scored 70 or higher |
 | 2000s classics | From the 2000s, scored 70 or higher |
-| Gathering dust | On your list for over a year |
+| Gathering dust | On your list for over a year (your lists only) |
 
 ## Questions
 
@@ -128,7 +143,7 @@ To keep it handy, click **Tray Plugins** in the sidebar and pin Headspin. If the
 
 <br>
 
-Not in the Tenji app, which can't show plugin pages. You can open Seanime in your phone's browser instead and use Headspin from there.
+Yes, at [curoshi.github.io/Seanime-headspin](https://curoshi.github.io/Seanime-headspin/), or by opening Seanime in your phone's browser. It doesn't work in the Tenji app, which can't show plugin pages.
 
 </details>
 
@@ -146,7 +161,7 @@ Reload Seanime. It closes a plugin's page during an update and doesn't open it a
 
 <br>
 
-Only **Planning** is turned on at first. Turn on more lists, loosen a filter, or click **Reset all options**.
+Only **Planning** is turned on at first. Click **All** under your lists, switch to **Everything**, loosen a filter, or click **Reset all options**.
 
 </details>
 
@@ -168,7 +183,7 @@ No, it only reads it. It needs two permissions:
 
 | Permission | Why |
 | --- | --- |
-| AniList | To read your lists and look for earlier seasons |
+| AniList | To read your lists, search for titles and look for earlier seasons |
 | Storage | To remember your options and picks |
 
 Everything it saves stays in Seanime. Cover art loads from AniList, like it does in the rest of the app.
@@ -184,11 +199,11 @@ The code is in `src`:
 - `plugin.js` is the plugin, including the tray menu
 - `page.html` is the page with the wheel and cards
 - `rules.js` has the modes, filters and odds, shared by both
-- `site.js` and `site.html` turn it into a website that reads a public AniList, built into `docs`
+- `site.js` and `site.html` turn it into the website, built into `docs`
 
 Run `node build.js` to rebuild `spin-wheel.json` and `docs`. You only need Node.
 
-To host the website from your own copy, open **Settings**, then **Pages**, and deploy from the `main` branch and the `/docs` folder. It asks for an AniList username and keeps picks in the browser.
+To host the website from your own copy, open **Settings**, then **Pages**, and deploy from the `main` branch and the `/docs` folder.
 
 ## Credits
 

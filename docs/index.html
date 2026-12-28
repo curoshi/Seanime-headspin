@@ -26,7 +26,15 @@ html::-webkit-scrollbar { display: block !important; }
 #start form { display: flex; gap: 8px; margin: 26px 0 12px; }
 #start input { flex: 1; min-width: 0; font-size: 16px; background: var(--fill); border: 1px solid var(--line); border-radius: 10px; padding: 11px 14px; }
 #start .btn { padding: 11px 20px; }
-#problem { color: var(--bad); }
+#start [data-for] > .muted { margin-top: 12px; }
+#start .wide { width: 100%; margin-top: 10px; }
+#start ol { text-align: left; margin: 0 0 14px; padding-left: 20px; }
+#start li + li { margin-top: 6px; }
+#start a { color: var(--text); text-underline-offset: 3px; }
+#ways { margin: 24px 0 20px; }
+#start form { margin: 0 !important; }
+#problem { margin-top: 14px; color: var(--bad); }
+#progress { margin-top: 14px; }
 @media (max-width: 760px) { #site { padding: 14px 20px 0; } }
 </style>
 <style>
@@ -37,6 +45,7 @@ html::-webkit-scrollbar { display: block !important; }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+* { -webkit-tap-highlight-color: transparent; }
 /* Seanime resizes the frame a moment after the page grows. Without this, a scrollbar flashes and shifts everything. */
 html { scrollbar-width: none; }
 html::-webkit-scrollbar { display: none; }
@@ -81,6 +90,9 @@ canvas { display: block; width: 100%; height: 100%; will-change: transform; }
 #spin:disabled { opacity: 1; background: #26262d; color: #9298a3; }
 .under { max-width: 560px; margin: 18px auto 0; text-align: center; }
 .count { min-height: 21px; }
+.head.small { margin: 8px 0 0; }
+#skipRow input { accent-color: var(--brand); }
+#skipRow { display: flex; align-items: center; gap: 8px; margin-top: 10px; cursor: pointer; }
 #ticker { font-size: 17px; font-weight: 600; min-height: 26px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Cards. Each one is laid out from the middle of the table and moved with a transform. */
@@ -306,7 +318,10 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
                 <div class="muted" id="presetNote" role="status" hidden></div>
             </section>
             <div>
-            <section class="card"><div class="head"><h2>Lists</h2><span class="muted">Select multiple</span></div><div class="chips grid" id="lists"></div></section>
+            <section class="card" id="fromBox"><div class="head"><h2>Pick from</h2><span class="seg" id="from" role="group" aria-label="Where titles come from"><button data-from="mine">My lists</button><button data-from="all">Everything</button></span></div>
+                <div id="fromMine"><div class="chips grid" id="lists"></div><div class="head small"><span class="muted">Select multiple</span><button class="link" id="allLists">All</button></div></div>
+                <div id="fromAll" hidden><div class="muted">Anything on AniList that fits your options.</div><label id="skipRow"><input type="checkbox" id="skipMine"> Leave out titles on my lists</label></div>
+            </section>
             <section class="card" id="seasonBox"><h2>Season</h2><div class="chips five" id="seasons"></div></section>
             <section class="card" id="yearBox"><h2>Year range</h2><div class="range"><input type="number" id="yearMin" aria-label="Earliest year" placeholder="Any"><span class="muted">to</span><input type="number" id="yearMax" aria-label="Latest year" placeholder="Any"></div></section>
             </div>
@@ -335,7 +350,8 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
 // it normally gets from Seanime, using AniList's public API and this browser's storage.
 (function () {
     "use strict"
-    window.HEADSPIN_SITE = true
+    // "guest" has no lists. "mal" uses a file from MyAnimeList. The page reads these.
+    const site = window.HEADSPIN_SITE = { guest: false, mal: false }
     const API = "https://graphql.anilist.co"
     const memory = {} // used when the browser blocks storage
     const store = {
@@ -343,7 +359,24 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         set: (k, v) => { memory[k] = v; try { localStorage.setItem("headspin:" + k, v) } catch (e) { /* private window or full */ } },
         remove: (k) => { delete memory[k]; try { localStorage.removeItem("headspin:" + k) } catch (e) { /* same */ } },
     }
+    // An AniList name, or one of these two. Names on AniList can't have an "@".
+    const GUEST = "@guest", MAL = "@mal"
     let user = store.get("user") || ""
+
+    // Lists from MyAnimeList can be too big for normal storage, so they go in the browser's database.
+    const saved = {}
+    const database = (mode, work) => new Promise((done, fail) => {
+        const open = indexedDB.open("headspin", 1)
+        open.onupgradeneeded = () => open.result.createObjectStore("lists")
+        open.onerror = () => fail(open.error)
+        open.onsuccess = () => {
+            const task = open.result.transaction("lists", mode), req = work(task.objectStore("lists"))
+            task.oncomplete = () => { open.result.close(); done(req && req.result) }
+            task.onerror = task.onabort = () => { open.result.close(); fail(task.error) }
+        }
+    })
+    const keep = async (k, v) => { saved[k] = v; try { await database("readwrite", (s) => s.put(v, k)) } catch (e) { return false } return true }
+    const recall = async (k) => { if (saved[k]) return saved[k]; try { return await database("readonly", (s) => s.get(k)) } catch (e) { return undefined } }
 
     // ---- AniList ----
     async function ask(query, variables) {
@@ -356,17 +389,20 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         const body = await res.json().catch(() => null)
         if (res.ok && body && body.data && !body.errors) return body.data
         const why = String((body && body.errors && body.errors[0] && body.errors[0].message) || "")
-        if (res.status === 429) throw new Error("AniList is getting too many requests. Try again in a minute.")
+        if (res.status === 429) throw Object.assign(new Error("AniList is getting too many requests. Try again in a minute."), { busy: true })
         if (/private/i.test(why)) throw new Error("That AniList profile is private, so its lists can't be read.")
         if (res.status === 404) throw new Error("There's no AniList user with that name.")
         throw new Error("AniList had a problem. Try again in a moment.")
     }
     const LIST = `query ($name: String, $type: MediaType) { MediaListCollection(userName: $name, type: $type) { lists { entries {
-        status progress createdAt media { id title { userPreferred english romaji native } coverImage { extraLarge large medium color } bannerImage
-        format status(version: 2) season seasonYear startDate { year month day } meanScore episodes chapters duration genres isAdult description nextAiringEpisode { episode } } } } } }`
-    const RELATIONS = `query ($id: Int) { Media(id: $id) { id relations { edges { relationType(version: 2) node { id format title { userPreferred english romaji native } startDate { year month day } } } } } }`
+        status progress createdAt media { id idMal title { userPreferred english romaji native } coverImage { extraLarge large medium color } bannerImage
+        format status(version: 2) season seasonYear startDate { year month day } meanScore episodes chapters duration genres isAdult popularity description nextAiringEpisode { episode } } } } } }`
+    const RELATIONS = `query ($id: Int) { Media(id: $id) { id relations { edges { relationType(version: 2) node { id idMal format title { userPreferred english romaji native } startDate { year month day } } } } } }`
     const lists = {}
     const relations = {}
+    const malIds = {} // AniList id to MyAnimeList id, for opening pages there
+    const noteIds = (media) => media.forEach((m) => { if (m && m.idMal) malIds[m.id] = m.idMal })
+    const EMPTY = { MediaListCollection: { lists: [] } }
     const fetchList = async (name, type) => { lists[type] = await ask(LIST, { name: name, type: type }) }
 
     // ---- What the plugin gets from Seanime ----
@@ -395,15 +431,24 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         registerEventHandler: () => {},
         dom: { observe: none },
         toast: { info: () => {}, warning: () => {}, error: () => {} },
-        screen: { navigateTo: (path, q) => window.open("https://anilist.co/" + (path.indexOf("manga") >= 0 ? "manga/" : "anime/") + q.id, "_blank", "noopener") },
+        screen: { navigateTo: (path, q) => {
+            const type = path.indexOf("manga") >= 0 ? "manga/" : "anime/"
+            window.open(site.mal && malIds[q.id] ? "https://myanimelist.net/" + type + malIds[q.id] : "https://anilist.co/" + type + q.id, "_blank", "noopener")
+        } },
     }) }
     const $storage = { get: (k) => store.get(user.toLowerCase() + ":" + k), set: (k, v) => store.set(user.toLowerCase() + ":" + k, v) }
-    const $anilist = { getRawAnimeCollection: () => lists.ANIME, getRawMangaCollection: () => lists.MANGA, getAnimeDetails: details, getMangaDetails: details }
+    const $anilist = { getRawAnimeCollection: () => lists.ANIME, getRawMangaCollection: () => lists.MANGA, getAnimeDetails: details, getMangaDetails: details, askLater: askLater }
+    function askLater(query, variables, done) {
+        ask(query, variables).then((data) => { if (data.Page) noteIds(data.Page.media || []); done(null, data) }, (e) => { e.shown = true; done(e, null) })
+    }
 
     async function load(msg) {
         const type = msg.type === "MANGA" ? "MANGA" : "ANIME"
         try {
-            if (!lists[type] || String(msg.fresh) === "true") await fetchList(user, type)
+            if (user === GUEST) lists[type] = EMPTY
+            else if (user === MAL) lists[type] = lists[type] || (await recall(type)) || EMPTY
+            else if (!lists[type] || String(msg.fresh) === "true") await fetchList(user, type)
+            lists[type].MediaListCollection.lists.forEach((l) => noteIds(l.entries.map((x) => x.media)))
             handlers.load({ type: type, fresh: false })
         } catch (e) {
             toPage("list", JSON.stringify({ type: type, error: e.message }))
@@ -421,6 +466,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             const id = wanted
             try {
                 relations[id] = (await ask(RELATIONS, { id: id })).Media
+                noteIds(relations[id].relations.edges.map((x) => x.node))
             } catch (e) {
                 wanted = null
                 toPage("sequel", JSON.stringify({ id: msg.id, type: msg.type, first: null, failed: true }))
@@ -457,9 +503,12 @@ const Rules = (() => {
     }
     const leftMinutes = (m) => { const n = left(m); return n && m.minutes ? n * m.minutes : null }
     const thisYear = () => new Date().getFullYear() // asked each time, since Seanime can stay open over New Year
+    const GEM = { ANIME: 20000, MANGA: 10000 } // fewer people than this makes it a hidden gem
     const modes = {
         any: () => true,
         surprise: (m) => m.score >= 75 && !m.progress,
+        // Well liked, but on few people's lists. "fans" is null when that isn't known yet.
+        hidden: (m, manga) => m.score >= 75 && m.fans !== null && m.fans < GEM[manga ? "MANGA" : "ANIME"],
         high: (m) => m.score >= 80,
         low: (m) => m.score > 0 && m.score < 60,
         quick: (m, manga) => { const n = manga ? left(m) : leftMinutes(m); return n > 0 && n <= (manga ? 15 : 150) },
@@ -471,6 +520,9 @@ const Rules = (() => {
         "00s": (m) => m.year >= 2000 && m.year < 2010 && m.score >= 70,
         dusty: (m) => m.added > 0 && m.added < Date.now() / 1000 - 31536000,
     }
+    const LIST_ONLY = ["almost", "dusty"] // modes that only make sense for your own lists
+    const genres = ["Action", "Adventure", "Comedy", "Drama", "Ecchi", "Fantasy", "Horror", "Mahou Shoujo", "Mecha", "Music", "Mystery", "Psychological", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller"]
+    const formatsFor = (type) => (type === "MANGA" ? ["MANGA", "NOVEL", "ONE_SHOT"] : ["TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC"])
     const lists = [["CURRENT", "Watching", "Reading"], ["PLANNING", "Planning"], ["PAUSED", "Paused"], ["COMPLETED", "Completed"], ["DROPPED", "Dropped"], ["REPEATING", "Repeating"]]
     const formats = { TV: "TV", TV_SHORT: "TV short", MOVIE: "Movie", SPECIAL: "Special", OVA: "OVA", ONA: "ONA", MUSIC: "Music", MANGA: "Manga", NOVEL: "Novel", ONE_SHOT: "One-shot" }
     const checks = [["avoidRecent", "Don't land on the same title twice"], ["finishedOnly", "Only finished releases"], ["unreleased", "Include titles that aren't out yet"], ["adult", "Include adult titles"]]
@@ -534,7 +586,7 @@ const Rules = (() => {
     // Only titles that haven't been started are worth checking for an earlier season.
     const mayNeedPrequel = (m) => !!m && !m.progress && !["CURRENT", "COMPLETED", "REPEATING"].includes(m.list)
     const defaults = () => ({
-        type: "ANIME", mode: "any", season: "ANY", favor: "off", lists: ["PLANNING"], formats: [], need: [], ban: [],
+        type: "ANIME", mode: "any", season: "ANY", favor: "off", from: "mine", skipMine: true, lists: ["PLANNING"], formats: [], need: [], ban: [],
         scoreMin: null, scoreMax: null, yearMin: null, yearMax: null, lenMin: null, lenMax: null,
         perPage: 5, wheelSize: 20, pulls: 1, sound: false, style: "wheel", flip: "self", scoreAs: 100, avoidRecent: true, finishedOnly: false, unreleased: false, adult: false,
     })
@@ -549,6 +601,8 @@ const Rules = (() => {
         })
         if (S.type !== "MANGA") S.type = "ANIME"
         if (!modes[S.mode]) S.mode = "any"
+        if (S.from !== "all") S.from = "mine"
+        setFrom(S, S.from)
         setSeason(S, S.season)
         S.perPage = S.perPage === 10 ? 10 : 5
         if (!wheelSizes.includes(S.wheelSize)) S.wheelSize = 20
@@ -559,13 +613,21 @@ const Rules = (() => {
         if (!pullSizes.includes(S.pulls)) S.pulls = 1
         return S
     }
+    // Pick from "mine", which is your lists, or "all" of AniList.
+    const setFrom = (S, from) => {
+        S.from = from === "all" ? "all" : "mine"
+        if (S.from === "all" && LIST_ONLY.includes(S.mode)) S.mode = "any"
+    }
+    // Every list at once, or back to just Planning.
+    const allLists = (S) => lists.every((l) => S.lists.includes(l[0]))
+    const toggleAll = (S) => { S.lists = allLists(S) ? ["PLANNING"] : lists.map((l) => l[0]) }
     const setMode = (S, mode) => {
-        S.mode = modes[mode] ? mode : "any"
+        S.mode = modes[mode] && !(S.from === "all" && LIST_ONLY.includes(mode)) ? mode : "any"
         // Planned titles have no progress, so this mode needs lists that do.
         if (S.mode === "almost" && !S.lists.includes("CURRENT") && !S.lists.includes("PAUSED")) S.lists = S.lists.concat("CURRENT", "PAUSED")
     }
     // Presets hold the filters only, not things like the wheel size.
-    const FILTERS = ["mode", "season", "favor", "lists", "formats", "need", "ban", "scoreMin", "scoreMax", "yearMin", "yearMax", "lenMin", "lenMax"].concat(checks.map((c) => c[0]))
+    const FILTERS = ["from", "skipMine", "mode", "season", "favor", "lists", "formats", "need", "ban", "scoreMin", "scoreMax", "yearMin", "yearMax", "lenMin", "lenMax"].concat(checks.map((c) => c[0]))
     const PRESET_LIMIT = 12
     const filtersOf = (S) => {
         const f = {}
@@ -589,7 +651,7 @@ const Rules = (() => {
         S.formats = []; S.lenMin = S.lenMax = null
     }
     const within = (v, lo, hi) => (lo === null && hi === null) || (v !== null && (lo === null || v >= lo) && (hi === null || v <= hi))
-    const matches = (m, S) => S.lists.includes(m.list)
+    const matches = (m, S) => (S.from === "all" ? !S.skipMine || !m.list : S.lists.includes(m.list))
         && (S.adult || !m.adult)
         && (S.unreleased || m.release !== "NOT_YET_RELEASED")
         && (!S.finishedOnly || m.release === "FINISHED")
@@ -601,6 +663,10 @@ const Rules = (() => {
         && S.need.every((g) => m.genres.includes(g))
         && !S.ban.some((g) => m.genres.includes(g))
         && modes[S.mode](m, S.type === "MANGA")
+    // Everything that changes what a search of AniList finds.
+    const searchKey = (S) => JSON.stringify([S.type, S.mode, S.season, S.formats.slice().sort(), S.need.slice().sort(), S.ban.slice().sort(), S.scoreMin, S.scoreMax, S.yearMin, S.yearMax, S.lenMin, S.lenMax, S.finishedOnly, S.unreleased, S.adult])
+    // Titles that need their popularity looked up before Hidden gems can tell.
+    const needFans = (items, S) => (S.mode !== "hidden" || S.from === "all" ? [] : matching(items, Object.assign({}, S, { mode: "any" })).filter((m) => m.score >= 75 && m.fans === null))
     const HISTORY_LIMIT = 2000
     const matching = (items, S) => items.filter((m) => matches(m, S))
     // Titles that can still be picked. "used" is what was landed on or removed since the last Clear.
@@ -609,7 +675,7 @@ const Rules = (() => {
         const gone = new Set(used.filter((h) => h.type === S.type).map((h) => h.id))
         return matching(items, S).filter((m) => !gone.has(m.id))
     }
-    return { HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, pullSizes, favors, weight, draw, mayNeedPrequel, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, scales, showScore, readScore, facts, openLabel, seasons, setSeason, setMode, setType, PRESET_LIMIT, filtersOf, useFilters, sameFilters, matching, pool }
+    return { GEM, LIST_ONLY, genres, formatsFor, setFrom, allLists, toggleAll, searchKey, needFans, HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, pullSizes, favors, weight, draw, mayNeedPrequel, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, scales, showScore, readScore, facts, openLabel, seasons, setSeason, setMode, setType, PRESET_LIMIT, filtersOf, useFilters, sameFilters, matching, pool }
 })()
         const ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 3v7M12 14v7M3 12h7M14 12h7"/></svg>`
         // Seanime only shows pictures whose address ends in an image extension, hence "#.png".
@@ -676,6 +742,7 @@ const Rules = (() => {
         // A release date as one number, like 20201003, or null when the year isn't known.
         const dateOf = (d) => (d && num(d.year) ? num(d.year) * 10000 + (num(d.month) || 0) * 100 + (num(d.day) || 0) : null)
 
+        const fansOf = {} // how many people have a title listed, once looked up
         function toItem(entry, type) {
             const m = entry.media
             const title = m.title || {}
@@ -689,6 +756,7 @@ const Rules = (() => {
                 title: titleOf(title),
                 cover: str(cover.large) || str(cover.extraLarge) || str(cover.medium),
                 color: str(cover.color),
+                mal: num(m.idMal),
                 banner: str(m.bannerImage),
                 format: str(m.format),
                 release: str(m.status),
@@ -696,6 +764,7 @@ const Rules = (() => {
                 year: num(m.seasonYear) || num(start.year),
                 date: dateOf(start),
                 score: num(m.meanScore),
+                fans: num(m.popularity) !== null ? num(m.popularity) : fansOf[num(m.id)] === undefined ? null : fansOf[num(m.id)],
                 total: num(type === "MANGA" ? m.chapters : m.episodes),
                 minutes: type === "MANGA" ? null : num(m.duration),
                 genres: genres,
@@ -774,6 +843,187 @@ const Rules = (() => {
                 send("list", { type: type, error: "Could not load your list from AniList. Try refreshing in a moment." })
             }
         }
+
+        // Your lists, or null when they can't be read, like when nobody is logged in.
+        function myItems(type) {
+            try {
+                return readItems(type === "MANGA" ? $anilist.getRawMangaCollection(false) : $anilist.getRawAnimeCollection(false), type)
+            } catch (e) {
+                console.error("Could not read the list", e)
+                return null
+            }
+        }
+
+        // ---- All of AniList ----
+        const FIELDS = "id idMal title { userPreferred english romaji native } coverImage { extraLarge large medium color } bannerImage format status(version: 2) season seasonYear "
+            + "startDate { year month day } meanScore popularity episodes chapters duration genres isAdult description nextAiringEpisode { episode }"
+        const known = {} // titles found by searching, by type and id
+        const problem = (e) => (e && e.shown ? str(e.message) : "Couldn't search AniList. Try again in a moment.")
+
+        // Seanime answers right away. The website answers later.
+        function ask(query, variables, done) {
+            if ($anilist.askLater) return $anilist.askLater(query, variables, done)
+            let data = null
+            try {
+                data = $anilist.customQuery({ query: query, variables: variables }, "")
+            } catch (e) {
+                console.error("AniList search failed", e)
+                return done(e, null)
+            }
+            done(null, data)
+        }
+        // One page of titles. "args" maps each search option to its GraphQL type and value.
+        function askPage(args, page, fields, done) {
+            const names = Object.keys(args)
+            const query = "query ($page: Int" + names.map((n) => ", $" + n + ": " + args[n][0]).join("") + ") { Page(page: $page, perPage: 50) { pageInfo { hasNextPage } media("
+                + names.map((n) => n + ": $" + n).join(", ") + ") { " + fields + " } } }"
+            const variables = { page: page }
+            names.forEach((n) => { variables[n] = args[n][1] })
+            ask(query, variables, (e, data) => {
+                if (e) return done(e)
+                const root = (data && data.Page) || {}
+                const raw = root.media || []
+                const media = []
+                for (let i = 0; i < raw.length; i++) if (raw[i]) media.push(raw[i])
+                done(null, media, str(root.pageInfo && root.pageInfo.hasNextPage) === "true")
+            })
+        }
+        // Turns the filters into search options, a little loosely. The exact check is done on what comes back.
+        function searchArgs(S) {
+            const manga = S.type === "MANGA"
+            const args = { type: ["MediaType", S.type] }
+            const over = (name, v) => { if (!args[name] || v > args[name][1]) args[name] = [name.indexOf("startDate") === 0 ? "FuzzyDateInt" : "Int", v] }
+            const under = (name, v) => { if (!args[name] || v < args[name][1]) args[name] = [name.indexOf("startDate") === 0 ? "FuzzyDateInt" : "Int", v] }
+            const scoreFrom = (n) => over("averageScore_greater", Math.max(0, n - 7))
+            const scoreTo = (n) => under("averageScore_lesser", n + 7)
+            const yearFrom = (y) => over("startDate_greater", (y - 1) * 10000 + 1100) // winter shows can start in December
+            const yearTo = (y) => under("startDate_lesser", (y + 1) * 10000 + 101)
+            const longer = (n) => over(manga ? "chapters_greater" : "episodes_greater", n)
+            const shorter = (n) => under(manga ? "chapters_lesser" : "episodes_lesser", n)
+            let share = 1 // a guess at how much of AniList is left, to know how many pages there may be
+            const mode = {
+                surprise: () => { scoreFrom(75); share *= .3 },
+                hidden: () => { scoreFrom(75); under("popularity_lesser", Rules.GEM[S.type]); share *= .15 },
+                high: () => { scoreFrom(80); share *= .12 },
+                low: () => { scoreTo(59); share *= .3 },
+                quick: () => { shorter(manga ? 16 : 31); share *= .6 },
+                weekend: () => { longer(manga ? 15 : 0); shorter(manga ? 81 : 145); share *= .5 },
+                long: () => { longer(manga ? 80 : 12); share *= .2 },
+                new: () => { yearFrom(Rules.thisYear() - 1); share *= .12 },
+                "90s": () => { yearFrom(1990); yearTo(1999); scoreFrom(70); share *= .05 },
+                "00s": () => { yearFrom(2000); yearTo(2009); scoreFrom(70); share *= .12 },
+            }[S.mode]
+            if (mode) mode()
+            // Skips entries hardly anyone has listed, which are mostly ads, clips and placeholders.
+            over("popularity_greater", S.mode === "hidden" || S.mode === "low" ? 300 : manga ? 500 : 1000)
+            if (S.scoreMin !== null) { scoreFrom(S.scoreMin); share *= S.scoreMin > 70 ? .3 : 1 }
+            if (S.scoreMax !== null) scoreTo(S.scoreMax)
+            if (S.yearMin !== null) { yearFrom(S.yearMin); share *= .5 }
+            if (S.yearMax !== null) { yearTo(S.yearMax); share *= .5 }
+            if (S.lenMin !== null) longer(S.lenMin - 1)
+            if (S.lenMax !== null) shorter(S.lenMax + 1)
+            if (!manga && S.season !== "ANY") { args.season = ["MediaSeason", S.season]; share *= .25 }
+            if (S.formats.length) { args.format_in = ["[MediaFormat]", S.formats]; share *= .5 }
+            else if (!manga) args.format_not = ["MediaFormat", "MUSIC"]
+            if (S.need.length) { args.genre_in = ["[String]", S.need]; share *= .3 }
+            if (S.ban.length) args.genre_not_in = ["[String]", S.ban]
+            if (S.finishedOnly) args.status = ["MediaStatus", "FINISHED"]
+            else if (!S.unreleased) args.status_not = ["MediaStatus", "NOT_YET_RELEASED"]
+            if (!S.adult) args.isAdult = ["Boolean", false]
+            return { args: args, pages: Math.max(1, Math.ceil(80 * share)) }
+        }
+        // Looks through AniList at random pages, and remembers what each set of filters has found.
+        // done(error, state): "end" means there is nothing left to find.
+        const searches = {}
+        const SORTS = ["ID", "POPULARITY_DESC", "FAVOURITES_DESC"]
+        function search(S, want, done) {
+            const key = Rules.searchKey(S)
+            if (!searches[key]) {
+                const plan = searchArgs(S)
+                searches[key] = { items: [], ids: {}, seen: {}, args: plan.args, reach: plan.pages, top: 100, end: false, waiting: null, sort: SORTS[Math.floor(Math.random() * SORTS.length)] }
+            }
+            const st = searches[key]
+            if (st.end) return done(null, st)
+            if (st.waiting) { st.waiting.push(done); return } // already looking
+            st.waiting = [done]
+            const finish = (e) => {
+                const all = st.waiting
+                st.waiting = null
+                all.forEach((f) => f(e, st))
+            }
+            const wide = Object.assign({}, S, { from: "all", skipMine: false })
+            const goal = st.items.length + want
+            let tries = 0
+            function step() {
+                if (st.items.length >= goal || tries >= 6) return finish(null)
+                const left = []
+                for (;;) {
+                    for (let p = 1; p <= Math.min(st.reach, st.top); p++) if (!st.seen[p]) left.push(p)
+                    if (left.length || st.reach >= st.top) break
+                    st.reach *= 2 // everything within reach has been seen, so look further
+                }
+                if (!left.length) { st.end = true; return finish(null) }
+                const page = left[Math.floor(Math.random() * left.length)]
+                tries++
+                askPage(Object.assign({ sort: ["[MediaSort]", [st.sort]] }, st.args), page, FIELDS, (e, media, more) => {
+                    if (e) return finish(st.items.length >= goal - want + 1 ? null : e)
+                    st.seen[page] = true
+                    if (!media.length) { st.top = Math.min(st.top, page - 1); st.reach = Math.max(1, Math.floor(page / 3)) }
+                    else if (!more) st.top = Math.min(st.top, page)
+                    media.forEach((m) => {
+                        const item = toItem({ media: m, status: "", progress: 0, createdAt: null }, S.type)
+                        if (st.ids[item.id]) return
+                        st.ids[item.id] = true
+                        known[S.type + item.id] = item
+                        if (Rules.matching([item], wide).length) st.items.push(item)
+                    })
+                    ctx.setTimeout(step, 50) // lets other messages through in between
+                })
+            }
+            step()
+        }
+        // Titles by id. done(items, failed) can give some of them and still say it failed.
+        function lookUp(type, ids, onlyFans, done) {
+            const items = []
+            const todo = ids.slice(0, 500)
+            function step() {
+                if (!todo.length) return done(items, false)
+                const some = todo.splice(0, 50)
+                askPage({ type: ["MediaType", type], id_in: ["[Int]", some] }, 1, onlyFans ? "id popularity" : FIELDS, (e, media) => {
+                    if (e) return done(items, true)
+                    if (onlyFans) some.forEach((id) => { fansOf[id] = 1e9 }) // anything that isn't found can't be a gem
+                    media.forEach((m) => {
+                        if (onlyFans) { fansOf[num(m.id)] = num(m.popularity) || 0; return }
+                        const item = toItem({ media: m, status: "", progress: 0, createdAt: null }, type)
+                        known[type + item.id] = item
+                        items.push(item)
+                    })
+                    if (onlyFans) some.forEach((id) => items.push({ id: id, fans: fansOf[id] }))
+                    ctx.setTimeout(step, 50)
+                })
+            }
+            step()
+        }
+        // Your own copy of a title, with its progress, is used over the one from a search.
+        function withMine(items, mine) {
+            const own = {}
+            mine.forEach((m) => { own[m.id] = m })
+            return items.map((m) => own[m.id] || m)
+        }
+        const ids = (msg) => { try { return JSON.parse(str(msg.ids)).map(Number).filter((n) => n > 0) } catch (e) { return [] } }
+        view.channel.on("search", (msg) => {
+            const type = mediaType(msg.type)
+            const have = num(msg.have) || 0
+            let S = null
+            try { S = Rules.restore(JSON.parse(str(msg.data))) } catch (e) { S = Rules.defaults() }
+            S.type = type
+            search(S, 50, (e, st) => send("found", { type: type, key: str(msg.key), items: st.items.slice(have), end: st.end, error: e ? problem(e) : "" }))
+        })
+        view.channel.on("lookup", (msg) => {
+            const type = mediaType(msg.type)
+            const what = str(msg.what)
+            lookUp(type, ids(msg), what === "fans", (items, failed) => send("looked", { type: type, what: what, key: str(msg.key), items: items, failed: failed }))
+        })
 
         view.channel.on("ready", () => {
             send("init", { settings: load("settings", null), history: load("history", []), removed: load("removed", []), past: load("past", []), presets: load("presets", []), wheels: load("wheels", {}) })
@@ -870,7 +1120,7 @@ const Rules = (() => {
         // Follows "prequel" links back from a title to the earliest one that isn't finished yet.
         // done(first, failed): "first" is null when there's nothing to watch before it.
         const SIDE_STORIES = ["OVA", "SPECIAL", "MUSIC", "ONE_SHOT"] // followed, but never suggested
-        function findFirst(id, type, items, done) {
+        function findFirst(id, type, items, released, done) {
             const mine = (x) => items.filter((m) => m.id === x)[0]
             const seen = {}
             let first = null
@@ -900,18 +1150,12 @@ const Rules = (() => {
                 ctx.setTimeout(() => step(next.id, next.date, steps + 1), 50) // lets other messages through in between
             }
             const start = mine(id)
-            step(id, start ? start.date : null, 1)
+            step(id, start ? start.date : released || null, 1)
         }
         view.channel.on("sequel", (msg) => {
             const id = num(msg.id)
             const type = mediaType(msg.type)
-            try {
-                const items = readItems(type === "MANGA" ? $anilist.getRawMangaCollection(false) : $anilist.getRawAnimeCollection(false), type) || []
-                findFirst(id, type, items, (first, failed) => send("sequel", { id: id, type: type, first: first, failed: failed }))
-            } catch (e) {
-                console.error("Could not look for earlier seasons", e)
-                send("sequel", { id: id, type: type, first: null, failed: true })
-            }
+            findFirst(id, type, myItems(type) || [], num(msg.date), (first, failed) => send("sequel", { id: id, type: type, first: first, failed: failed }))
         })
 
         // ---- Picking without the wheel ----
@@ -922,16 +1166,16 @@ const Rules = (() => {
             if (now - lastPick < (stay ? 350 : 1000)) return // ignore double clicks
             lastPick = now
             const manga = type === "MANGA"
-            try {
-                const collection = manga ? $anilist.getRawMangaCollection(false) : $anilist.getRawAnimeCollection(false)
-                const items = readItems(collection, type)
-                if (!items) {
-                    ctx.toast.error("Log in to AniList in Seanime first.")
-                    return
-                }
-                // Same filters as the Spin page.
-                const settings = Rules.restore(load("settings", null))
-                Rules.setType(settings, type)
+            // Same filters as the Headspin page.
+            const settings = Rules.restore(load("settings", null))
+            Rules.setType(settings, type)
+            const mine = myItems(type)
+            if (!mine && settings.from !== "all") {
+                ctx.toast.error("Log in to AniList in Seanime first, or pick from Everything.")
+                return
+            }
+            gather(settings, mine || [], (e, items) => {
+                if (e) { ctx.toast.error(problem(e)); return }
                 const pool = Rules.pool(items, settings, used())
                 if (!pool.length && Rules.matching(items, settings).length) {
                     ctx.toast.info("You've landed on everything that matches. Clear your picks to start over.")
@@ -952,14 +1196,34 @@ const Rules = (() => {
                 ctx.screen.navigateTo(manga ? "/manga/entry" : "/entry", { id: String(m.id) })
                 ctx.toast.info("Picked " + m.title)
                 if (Rules.mayNeedPrequel(m)) {
-                    findFirst(m.id, type, items, (first) => {
+                    findFirst(m.id, type, mine || [], m.date, (first) => {
                         if (first) ctx.toast.warning(m.title + " is a sequel. " + (first.started ? "You haven't finished " : "Start with ") + first.title + ".")
                     })
                 }
-            } catch (e) {
-                console.error("Could not make a pick", e)
-                ctx.toast.error("Could not load your list. Try again in a moment.")
+            })
+        }
+        // The titles to pick from: your lists, or a search of AniList that has enough left to pick.
+        function gather(S, mine, done) {
+            if (S.from !== "all") return checkFans(S, mine, (failed) => done(failed ? {} : null, mine))
+            let rounds = 0
+            const next = (e, st) => {
+                if (e) return done(e, [])
+                const items = withMine(st.items, mine)
+                if (st.end || ++rounds > 3 || Rules.pool(items, S, used()).length >= 15) return done(null, items)
+                search(S, 50, next)
             }
+            const st = searches[Rules.searchKey(S)]
+            if (st && !st.waiting) next(null, st)
+            else search(S, 50, next)
+        }
+        // Fills in how popular titles are, which Hidden gems needs and your lists don't say.
+        function checkFans(S, items, done) {
+            const need = Rules.needFans(items, S)
+            if (!need.length) return done(false)
+            lookUp(S.type, need.map((m) => m.id), true, (found, failed) => {
+                items.forEach((m) => { if (m.fans === null && fansOf[m.id] !== undefined) m.fans = fansOf[m.id] })
+                done(failed)
+            })
         }
 
         // ---- Sidebar button ----
@@ -977,12 +1241,12 @@ const Rules = (() => {
 
         // ---- Tray menu ----
         const TRAY_MODES = [
-            ["any", "Anything"], ["surprise", "Surprise me"], ["high", "Highly rated"], ["low", "Poorly rated"],
+            ["any", "Anything"], ["surprise", "Surprise me"], ["hidden", "Hidden gems"], ["high", "Highly rated"], ["low", "Poorly rated"],
             ["quick", "Quick watch"], ["weekend", "Weekend watch"], ["long", "Long journey"],
             ["almost", "Almost finished"], ["new", "Newest"], ["90s", "90s classics"], ["00s", "2000s classics"], ["dusty", "Gathering dust"],
         ].map((m) => ({ value: m[0], label: m[1] }))
-        const TRAY_GENRES = ["Action", "Adventure", "Comedy", "Drama", "Ecchi", "Fantasy", "Horror", "Mahou Shoujo", "Mecha", "Music", "Mystery", "Psychological", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller"]
-        const TRAY_FORMATS = ["TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC"]
+        const TRAY_GENRES = Rules.genres
+        const TRAY_FORMATS = Rules.formatsFor("ANIME")
 
         const tray = ctx.newTray({
             tooltipText: "Headspin",
@@ -1038,7 +1302,7 @@ const Rules = (() => {
             if (firsts[key] !== undefined) return
             firsts[key] = null
             // A moment later, so the menu never waits for AniList.
-            ctx.setTimeout(() => findFirst(p.pick.id, p.pick.type, p.all, (first, failed) => {
+            ctx.setTimeout(() => findFirst(p.pick.id, p.pick.type, p.all, p.item.date, (first, failed) => {
                 if (failed && !first) { delete firsts[key]; return } // asks again next time
                 firsts[key] = first
                 if (first) tray.update()
@@ -1053,18 +1317,25 @@ const Rules = (() => {
             animeItems = null
             ;["ANIME", "MANGA"].forEach((type) => {
                 if (type === "MANGA" && !history.some((h) => h.type === type)) return
-                try {
-                    const items = readItems(type === "MANGA" ? $anilist.getRawMangaCollection(false) : $anilist.getRawAnimeCollection(false), type) || []
-                    items.forEach((m) => { found[type + m.id] = m })
-                    lists[type] = items
-                    if (type === "ANIME") animeItems = items
-                } catch (e) {
-                    console.error("Could not load details for recent picks", e)
-                }
+                const items = myItems(type)
+                if (!items) return
+                items.forEach((m) => { found[type + m.id] = m })
+                lists[type] = items
+                if (type === "ANIME") animeItems = items
             })
-            picks = history.map((h, i) => ({ pick: h, item: found[h.type + h.id], all: lists[h.type], number: all.length - history.length + i + 1 }))
+            picks = history.map((h, i) => ({ pick: h, item: found[h.type + h.id] || known[h.type + h.id], all: lists[h.type], number: all.length - history.length + i + 1 }))
             openPick = picks.length - 1
             checkFirst()
+            // Picks that aren't on your lists need their details from AniList.
+            ;["ANIME", "MANGA"].forEach((type) => {
+                const missing = picks.filter((p) => !p.item && p.pick.type === type).map((p) => p.pick.id)
+                if (missing.length) ctx.setTimeout(() => lookUp(type, missing, false, (items) => {
+                    if (!items.length) return
+                    picks.forEach((p) => { p.item = p.item || known[p.pick.type + p.pick.id] })
+                    tray.update()
+                    checkFirst()
+                }), 60)
+            })
         }
         function pickCard(p, i, as) {
             const m = p.item
@@ -1137,6 +1408,8 @@ const Rules = (() => {
         // Seanime keeps what a menu or text box shows when the tray is redrawn. After a preset changes
         // them all, a different outer element makes it draw them again.
         let redrawn = 0
+        let checkingFans = false
+        let fansFailed = false
 
         tray.render(() => {
             const S = traySettings()
@@ -1144,9 +1417,21 @@ const Rules = (() => {
             const now = Rules.filtersOf(S)
             const changedAny = !Rules.sameFilters(now, Rules.filtersOf(Rules.defaults()))
             if (!picks) loadPicks()
+            const everything = S.from === "all"
+            const checking = !everything && animeItems && Rules.needFans(animeItems, S).length > 0
+            if (checking && !checkingFans && !fansFailed) {
+                checkingFans = true
+                ctx.setTimeout(() => checkFans(S, animeItems, (failed) => {
+                    fansFailed = failed
+                    checkingFans = false
+                    tray.update()
+                }), 60)
+            }
             const matching = animeItems ? Rules.matching(animeItems, S).length : -1
             const waiting = animeItems ? Rules.pool(animeItems, S, used()).length : -1
-            const count = matching < 0 ? "Find your next anime."
+            const count = everything ? "Picking from all of AniList."
+                : checking ? (fansFailed ? "Couldn't check how popular your titles are." : "Checking your list\u2026")
+                : matching < 0 ? "Find your next anime."
                 : !matching ? "Nothing matches. Loosen a filter."
                 : !waiting ? "You've landed on everything that matches."
                 : waiting + (waiting === 1 ? " title" : " titles") + " to pick from"
@@ -1156,7 +1441,7 @@ const Rules = (() => {
                         tray.img({ src: ICON_URL, alt: "", width: "40", height: "40", style: { borderRadius: "10px" } }),
                         tray.div([
                             text("Headspin", { fontSize: "20px", fontWeight: "700", lineHeight: "1.2", color: "#b3a8ff" }),
-                            muted(count, matching === 0 ? { color: "#f2a0a0" } : {}),
+                            muted(count, matching === 0 && !everything && !checking ? { color: "#f2a0a0" } : {}),
                         ], { style: { flex: "1", minWidth: "0" } }),
                     ].concat(changedAny ? [tray.button({ label: "Reset", onClick: "reset-filters", intent: "gray-link", size: "xs" })] : []),
                     style: { display: "flex", alignItems: "center", gap: "12px" },
@@ -1171,11 +1456,15 @@ const Rules = (() => {
                 gapAbove([columns(2, saved.map((p, i) => pill(p.name, "preset:" + i, Rules.sameFilters(p.filters, now))))]),
             ])] : [], [
                 card([
-                    row(heading("Lists"), muted("Select multiple", { width: "auto" })),
-                    gapAbove([columns(3, Rules.lists.map((l) => pill((S.lists.includes(l[0]) ? "\u2713 " : "") + l[1], "list:" + l[0], S.lists.includes(l[0]))))]),
+                    row(heading("Pick from"), everything ? muted("", { width: "auto" }) : tray.button({ label: Rules.allLists(S) ? "Just Planning" : "All lists", onClick: "all-lists", intent: "gray-link", size: "xs" })),
+                    gapAbove([columns(2, [pill("My lists", "from:mine", !everything), pill("Everything", "from:all", everything)])]),
+                    gapAbove(everything ? [
+                        muted("Anything on AniList that fits your options."),
+                        tray.div({ items: [tray.switch({ label: "Leave out titles on my lists", value: S.skipMine, onChange: "skip-mine" })], style: { marginTop: "8px" } }),
+                    ] : [columns(3, Rules.lists.map((l) => pill((S.lists.includes(l[0]) ? "\u2713 " : "") + l[1], "list:" + l[0], S.lists.includes(l[0]))))]),
                 ]),
                 columns(2, [
-                    card([heading("Mode"), gapAbove([tray.select({ label: "", options: TRAY_MODES, value: S.mode, onChange: "set-mode" })])]),
+                    card([heading("Mode"), gapAbove([tray.select({ label: "", options: TRAY_MODES.filter((m) => !everything || !Rules.LIST_ONLY.includes(m.value)), value: S.mode, onChange: "set-mode" })])]),
                     card([heading("Season"), gapAbove([tray.select({ label: "", options: Rules.seasons.map((x) => ({ value: x[0], label: x[1] })), value: S.season, onChange: "set-season" })])]),
                 ]),
                 columns(2, [
@@ -1213,6 +1502,7 @@ const Rules = (() => {
             return redrawn % 2 ? tray.flex({ items: both, style: style, gap: 4 }) : tray.div({ items: both, style: style })
         })
         tray.onOpen(() => {
+            fansFailed = false
             loadPicks()
             tray.update()
         })
@@ -1232,6 +1522,12 @@ const Rules = (() => {
             change((S) => Rules.useFilters(S, p.filters))
         })
         Rules.lists.forEach((l) => ctx.registerEventHandler("list:" + l[0], () => change((S) => { S.lists = Rules.toggle(S.lists, l[0]) })))
+        ctx.registerEventHandler("all-lists", () => change(Rules.toggleAll))
+        ;["mine", "all"].forEach((from) => ctx.registerEventHandler("from:" + from, () => {
+            redrawn++ // the modes on offer change
+            change((S) => Rules.setFrom(S, from))
+        }))
+        ctx.registerEventHandler("skip-mine", (e) => change((S) => { S.skipMine = str(e.value) === "true" }))
         TRAY_GENRES.forEach((g) => ctx.registerEventHandler("genre:" + g, () => change((S) => Rules.cycleGenre(S, g))))
         TRAY_FORMATS.forEach((f) => ctx.registerEventHandler("format:" + f, () => change((S) => { S.formats = Rules.toggle(S.formats, f) })))
         Rules.favors.forEach((f) => ctx.registerEventHandler("favor:" + f[0], () => change((S) => { S.favor = f[0] })))
@@ -1304,47 +1600,162 @@ const Rules = (() => {
         init()
     }
 
+    // ---- MyAnimeList ----
+    // MyAnimeList doesn't let websites read lists, but it does let you download yours. That file only
+    // has names and progress, so everything else is looked up on AniList.
+    const STATUS = { watching: "CURRENT", reading: "CURRENT", completed: "COMPLETED", "on-hold": "PAUSED", dropped: "DROPPED", "plan to watch": "PLANNING", "plan to read": "PLANNING",
+        1: "CURRENT", 2: "COMPLETED", 3: "PAUSED", 4: "DROPPED", 6: "PLANNING" }
+    async function readMal(file) {
+        const bad = new Error("That isn't a list from MyAnimeList. Look for a file like animelist_123.xml.gz.")
+        let blob = file
+        const head = new Uint8Array(await file.slice(0, 2).arrayBuffer())
+        if (head[0] === 0x1f && head[1] === 0x8b) {
+            if (!window.DecompressionStream) throw new Error("This browser can't open .gz files. Unzip it first, then pick the .xml file.")
+            try { blob = await new Response(file.stream().pipeThrough(new DecompressionStream("gzip"))).blob() } catch (e) { throw bad }
+        }
+        const doc = new DOMParser().parseFromString(await blob.text(), "text/xml")
+        if (doc.querySelector("parsererror") || !doc.querySelector("myanimelist")) throw bad
+        const type = doc.querySelector("myanimelist > manga") ? "MANGA" : "ANIME"
+        const text = (node, tag) => { const x = node.getElementsByTagName(tag)[0]; return x ? x.textContent.trim() : "" }
+        const seen = {}
+        const entries = [...doc.querySelectorAll(type === "MANGA" ? "myanimelist > manga" : "myanimelist > anime")].map((x) => ({
+            id: Number(text(x, type === "MANGA" ? "manga_mangadb_id" : "series_animedb_id")) || Number(text(x, "series_mangadb_id")),
+            status: STATUS[text(x, "my_status").toLowerCase()] || "PLANNING",
+            progress: Number(text(x, type === "MANGA" ? "my_read_chapters" : "my_watched_episodes")) || 0,
+        })).filter((x) => x.id > 0 && !seen[x.id] && (seen[x.id] = true))
+        return { type: type, name: text(doc, "user_name"), entries: entries }
+    }
+    const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+    const BY_MAL = `query ($ids: [Int], $type: MediaType) { Page(page: 1, perPage: 50) { media(idMal_in: $ids, type: $type) {
+        id idMal title { userPreferred english romaji native } coverImage { extraLarge large medium color } bannerImage format status(version: 2) season seasonYear
+        startDate { year month day } meanScore popularity episodes chapters duration genres isAdult description nextAiringEpisode { episode } } } }`
+    async function fillMal(list, tell) {
+        const found = {}
+        for (let at = 0; at < list.entries.length; at += 50) {
+            tell("Looking up your titles\u2026 " + Math.min(at + 50, list.entries.length) + " of " + list.entries.length)
+            const ids = list.entries.slice(at, at + 50).map((x) => x.id)
+            for (let tries = 0; ; tries++) {
+                try {
+                    ;(await ask(BY_MAL, { ids: ids, type: list.type })).Page.media.forEach((m) => { found[m.idMal] = found[m.idMal] || m })
+                    break
+                } catch (e) {
+                    if (tries >= 3) throw e
+                    if (e.busy) tell("AniList asked for a short break. Carrying on in a minute\u2026")
+                    await wait(e.busy ? site.breakMs || 61000 : 1500)
+                }
+            }
+            if (at > 1000) await wait(1500) // big lists go slower, to stay under AniList's limit
+        }
+        const entries = list.entries.filter((x) => found[x.id]).map((x) => {
+            const m = found[x.id]
+            return { status: x.status, progress: x.progress, createdAt: null, media: Object.assign({}, m, { description: String(m.description || "").slice(0, 1500) }) }
+        })
+        return { data: { MediaListCollection: { lists: [{ entries: entries }] } }, missing: list.entries.length - entries.length }
+    }
+
     // ---- Start screen and header ----
     const LOGO = (n) => `<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="#e5e7eb" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 3v7M12 14v7M3 12h7M14 12h7"/></svg>`
     document.addEventListener("DOMContentLoaded", () => {
-        const app = document.getElementById("app")
+        const get = (id) => document.getElementById(id)
+        const app = get("app")
         const top = document.createElement("div")
         top.id = "site"
         top.innerHTML = LOGO(26) + '<b>Headspin</b><span class="muted" id="who"></span><button class="link" id="change">Change</button>'
         const start = document.createElement("div")
         start.id = "start"
-        start.innerHTML = LOGO(64) + `<h1>What are you watching next?</h1><div class="muted">Spin a wheel or flip a card, picked from your AniList.</div>
-            <form><input id="user" aria-label="AniList username" placeholder="AniList username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" required><button class="btn main" id="go">Go</button></form>
-            <div id="problem" role="alert"></div><div class="muted">No login needed. Your list has to be public.</div>`
+        start.innerHTML = LOGO(64) + `<h1>What are you watching next?</h1><div class="muted">Spin a wheel or flip a card to find out.</div>
+            <div class="seg" id="ways" role="group" aria-label="Where your list is"><button data-way="anilist">AniList</button><button data-way="mal">MyAnimeList</button><button data-way="guest">No account</button></div>
+            <div data-for="anilist">
+                <form><input id="user" aria-label="AniList username" placeholder="AniList username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="60" required><button class="btn main" id="go">Go</button></form>
+                <div class="muted">No login needed. Your list has to be public.</div>
+            </div>
+            <div data-for="mal">
+                <ol class="muted"><li>Open <a href="https://myanimelist.net/panel.php?go=export" target="_blank" rel="noopener">MyAnimeList's export page</a> and download your anime list, your manga list, or both.</li><li>Pick what you downloaded here. No need to unzip it.</li></ol>
+                <input type="file" id="files" accept=".xml,.gz,application/gzip,application/x-gzip,text/xml" multiple hidden>
+                <button class="btn main wide" id="pickFiles">Pick your list</button>
+                <button class="btn wide" id="keepMal" hidden>Use the list from last time</button>
+                <div class="muted">It stays in this browser. Add it again when it changes.</div>
+            </div>
+            <div data-for="guest">
+                <button class="btn main wide" id="goGuest">Start picking</button>
+                <div class="muted">Picks from everything on AniList, by mode, genre, year and score.</div>
+            </div>
+            <div id="problem" role="alert"></div><div id="progress" class="muted" role="status"></div>`
         app.before(top, start)
+        const say = (text) => { get("problem").textContent = text; get("progress").textContent = "" }
+        const tell = (text) => { get("problem").textContent = ""; get("progress").textContent = text }
+        function way(w) {
+            start.querySelectorAll("[data-way]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.way === w)))
+            start.querySelectorAll("[data-for]").forEach((d) => { d.hidden = d.dataset.for !== w })
+            say("")
+            store.set("way", w)
+        }
+        let busy = false
+        start.querySelectorAll("[data-way]").forEach((b) => { b.onclick = () => { if (!busy) way(b.dataset.way) } })
+        function enter(name) {
+            user = name
+            store.set("user", name)
+            show()
+        }
         const show = () => {
             app.hidden = top.hidden = !user
             start.hidden = !!user
-            document.getElementById("who").textContent = user
-            if (user) run()
-            else document.getElementById("user").value = store.get("last") || ""
+            if (!user) {
+                get("user").value = store.get("last") || ""
+                way(["mal", "guest"].includes(store.get("way")) ? store.get("way") : "anilist")
+                Promise.all([recall("ANIME"), recall("MANGA")]).then((x) => { get("keepMal").hidden = !x[0] && !x[1] })
+                return
+            }
+            site.guest = user === GUEST
+            site.mal = user === MAL
+            get("who").textContent = site.guest ? "" : site.mal ? store.get("malName") || "MyAnimeList" : user
+            get("change").textContent = site.guest ? "Add your list" : "Change"
+            run()
         }
         start.querySelector("form").onsubmit = async (e) => {
             e.preventDefault()
-            const name = document.getElementById("user").value.trim().replace(/^@/, "").replace(/^https?:\/\/anilist\.co\/user\/([^/]+).*$/i, "$1")
-            const go = document.getElementById("go"), problem = document.getElementById("problem")
-            if (!name || go.disabled) return
-            go.disabled = true
+            const name = get("user").value.trim().replace(/^https?:\/\/anilist\.co\/user\/([^/]+).*$/i, "$1").replace(/@/g, "")
+            const go = get("go")
+            if (!name || busy) return
+            busy = go.disabled = true
             go.textContent = "Loading\u2026"
-            problem.textContent = ""
+            say("")
             try {
                 await fetchList(name, "ANIME")
-                user = name
-                store.set("user", name)
                 store.set("last", name)
-                show()
+                enter(name)
             } catch (err) {
-                problem.textContent = err.message
+                say(err.message)
             }
-            go.disabled = false
+            busy = go.disabled = false
             go.textContent = "Go"
         }
-        document.getElementById("change").onclick = () => { store.remove("user"); location.reload() }
+        get("goGuest").onclick = () => enter(GUEST)
+        get("keepMal").onclick = () => { if (!busy) enter(MAL) }
+        get("pickFiles").onclick = () => { if (!busy) get("files").click() }
+        get("files").onchange = async () => {
+            const files = [...get("files").files]
+            get("files").value = "" // so the same file can be picked again
+            if (!files.length || busy) return
+            busy = get("pickFiles").disabled = true
+            tell("Reading your list\u2026")
+            try {
+                let any = 0
+                for (const file of files) {
+                    const list = await readMal(file)
+                    const full = await fillMal(list, tell)
+                    any += list.entries.length - full.missing
+                    await keep(list.type, full.data)
+                    if (list.name) store.set("malName", list.name)
+                }
+                if (!any) throw new Error("There's nothing on that list yet.")
+                enter(MAL)
+            } catch (err) {
+                say(err.message)
+            }
+            busy = get("pickFiles").disabled = false
+        }
+        get("change").onclick = () => { store.remove("user"); location.reload() }
         show()
     })
 })()
@@ -1352,7 +1763,7 @@ const Rules = (() => {
 <script>
 (function () {
     "use strict"
-    const SITE = !!window.HEADSPIN_SITE // the website version, outside Seanime
+    const SITE = window.HEADSPIN_SITE || null // the website version, outside Seanime
     const $ = (id) => document.getElementById(id)
     const TAU = Math.PI * 2
 
@@ -1365,9 +1776,12 @@ const Rules = (() => {
     }
     const leftMinutes = (m) => { const n = left(m); return n && m.minutes ? n * m.minutes : null }
     const thisYear = () => new Date().getFullYear() // asked each time, since Seanime can stay open over New Year
+    const GEM = { ANIME: 20000, MANGA: 10000 } // fewer people than this makes it a hidden gem
     const modes = {
         any: () => true,
         surprise: (m) => m.score >= 75 && !m.progress,
+        // Well liked, but on few people's lists. "fans" is null when that isn't known yet.
+        hidden: (m, manga) => m.score >= 75 && m.fans !== null && m.fans < GEM[manga ? "MANGA" : "ANIME"],
         high: (m) => m.score >= 80,
         low: (m) => m.score > 0 && m.score < 60,
         quick: (m, manga) => { const n = manga ? left(m) : leftMinutes(m); return n > 0 && n <= (manga ? 15 : 150) },
@@ -1379,6 +1793,9 @@ const Rules = (() => {
         "00s": (m) => m.year >= 2000 && m.year < 2010 && m.score >= 70,
         dusty: (m) => m.added > 0 && m.added < Date.now() / 1000 - 31536000,
     }
+    const LIST_ONLY = ["almost", "dusty"] // modes that only make sense for your own lists
+    const genres = ["Action", "Adventure", "Comedy", "Drama", "Ecchi", "Fantasy", "Horror", "Mahou Shoujo", "Mecha", "Music", "Mystery", "Psychological", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller"]
+    const formatsFor = (type) => (type === "MANGA" ? ["MANGA", "NOVEL", "ONE_SHOT"] : ["TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC"])
     const lists = [["CURRENT", "Watching", "Reading"], ["PLANNING", "Planning"], ["PAUSED", "Paused"], ["COMPLETED", "Completed"], ["DROPPED", "Dropped"], ["REPEATING", "Repeating"]]
     const formats = { TV: "TV", TV_SHORT: "TV short", MOVIE: "Movie", SPECIAL: "Special", OVA: "OVA", ONA: "ONA", MUSIC: "Music", MANGA: "Manga", NOVEL: "Novel", ONE_SHOT: "One-shot" }
     const checks = [["avoidRecent", "Don't land on the same title twice"], ["finishedOnly", "Only finished releases"], ["unreleased", "Include titles that aren't out yet"], ["adult", "Include adult titles"]]
@@ -1442,7 +1859,7 @@ const Rules = (() => {
     // Only titles that haven't been started are worth checking for an earlier season.
     const mayNeedPrequel = (m) => !!m && !m.progress && !["CURRENT", "COMPLETED", "REPEATING"].includes(m.list)
     const defaults = () => ({
-        type: "ANIME", mode: "any", season: "ANY", favor: "off", lists: ["PLANNING"], formats: [], need: [], ban: [],
+        type: "ANIME", mode: "any", season: "ANY", favor: "off", from: "mine", skipMine: true, lists: ["PLANNING"], formats: [], need: [], ban: [],
         scoreMin: null, scoreMax: null, yearMin: null, yearMax: null, lenMin: null, lenMax: null,
         perPage: 5, wheelSize: 20, pulls: 1, sound: false, style: "wheel", flip: "self", scoreAs: 100, avoidRecent: true, finishedOnly: false, unreleased: false, adult: false,
     })
@@ -1457,6 +1874,8 @@ const Rules = (() => {
         })
         if (S.type !== "MANGA") S.type = "ANIME"
         if (!modes[S.mode]) S.mode = "any"
+        if (S.from !== "all") S.from = "mine"
+        setFrom(S, S.from)
         setSeason(S, S.season)
         S.perPage = S.perPage === 10 ? 10 : 5
         if (!wheelSizes.includes(S.wheelSize)) S.wheelSize = 20
@@ -1467,13 +1886,21 @@ const Rules = (() => {
         if (!pullSizes.includes(S.pulls)) S.pulls = 1
         return S
     }
+    // Pick from "mine", which is your lists, or "all" of AniList.
+    const setFrom = (S, from) => {
+        S.from = from === "all" ? "all" : "mine"
+        if (S.from === "all" && LIST_ONLY.includes(S.mode)) S.mode = "any"
+    }
+    // Every list at once, or back to just Planning.
+    const allLists = (S) => lists.every((l) => S.lists.includes(l[0]))
+    const toggleAll = (S) => { S.lists = allLists(S) ? ["PLANNING"] : lists.map((l) => l[0]) }
     const setMode = (S, mode) => {
-        S.mode = modes[mode] ? mode : "any"
+        S.mode = modes[mode] && !(S.from === "all" && LIST_ONLY.includes(mode)) ? mode : "any"
         // Planned titles have no progress, so this mode needs lists that do.
         if (S.mode === "almost" && !S.lists.includes("CURRENT") && !S.lists.includes("PAUSED")) S.lists = S.lists.concat("CURRENT", "PAUSED")
     }
     // Presets hold the filters only, not things like the wheel size.
-    const FILTERS = ["mode", "season", "favor", "lists", "formats", "need", "ban", "scoreMin", "scoreMax", "yearMin", "yearMax", "lenMin", "lenMax"].concat(checks.map((c) => c[0]))
+    const FILTERS = ["from", "skipMine", "mode", "season", "favor", "lists", "formats", "need", "ban", "scoreMin", "scoreMax", "yearMin", "yearMax", "lenMin", "lenMax"].concat(checks.map((c) => c[0]))
     const PRESET_LIMIT = 12
     const filtersOf = (S) => {
         const f = {}
@@ -1497,7 +1924,7 @@ const Rules = (() => {
         S.formats = []; S.lenMin = S.lenMax = null
     }
     const within = (v, lo, hi) => (lo === null && hi === null) || (v !== null && (lo === null || v >= lo) && (hi === null || v <= hi))
-    const matches = (m, S) => S.lists.includes(m.list)
+    const matches = (m, S) => (S.from === "all" ? !S.skipMine || !m.list : S.lists.includes(m.list))
         && (S.adult || !m.adult)
         && (S.unreleased || m.release !== "NOT_YET_RELEASED")
         && (!S.finishedOnly || m.release === "FINISHED")
@@ -1509,6 +1936,10 @@ const Rules = (() => {
         && S.need.every((g) => m.genres.includes(g))
         && !S.ban.some((g) => m.genres.includes(g))
         && modes[S.mode](m, S.type === "MANGA")
+    // Everything that changes what a search of AniList finds.
+    const searchKey = (S) => JSON.stringify([S.type, S.mode, S.season, S.formats.slice().sort(), S.need.slice().sort(), S.ban.slice().sort(), S.scoreMin, S.scoreMax, S.yearMin, S.yearMax, S.lenMin, S.lenMax, S.finishedOnly, S.unreleased, S.adult])
+    // Titles that need their popularity looked up before Hidden gems can tell.
+    const needFans = (items, S) => (S.mode !== "hidden" || S.from === "all" ? [] : matching(items, Object.assign({}, S, { mode: "any" })).filter((m) => m.score >= 75 && m.fans === null))
     const HISTORY_LIMIT = 2000
     const matching = (items, S) => items.filter((m) => matches(m, S))
     // Titles that can still be picked. "used" is what was landed on or removed since the last Clear.
@@ -1517,7 +1948,7 @@ const Rules = (() => {
         const gone = new Set(used.filter((h) => h.type === S.type).map((h) => h.id))
         return matching(items, S).filter((m) => !gone.has(m.id))
     }
-    return { HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, pullSizes, favors, weight, draw, mayNeedPrequel, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, scales, showScore, readScore, facts, openLabel, seasons, setSeason, setMode, setType, PRESET_LIMIT, filtersOf, useFilters, sameFilters, matching, pool }
+    return { GEM, LIST_ONLY, genres, formatsFor, setFrom, allLists, toggleAll, searchKey, needFans, HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, pullSizes, favors, weight, draw, mayNeedPrequel, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, scales, showScore, readScore, facts, openLabel, seasons, setSeason, setMode, setType, PRESET_LIMIT, filtersOf, useFilters, sameFilters, matching, pool }
 })()
 
     const { left, leftMinutes, thisYear, defaults, toggle } = Rules
@@ -1528,6 +1959,7 @@ const Rules = (() => {
     const MODES = [
         { id: "any", name: "Anything", hint: () => "Every title that passes your filters." },
         { id: "surprise", name: "Surprise me", hint: () => "Well-liked titles you haven't started, scored " + sc(75) + " or higher." },
+        { id: "hidden", name: "Hidden gems", hint: () => "Scored " + sc(75) + " or higher, and on few people's lists." },
         { id: "high", name: "Highly rated", hint: () => "Scored " + sc(80) + " or higher." },
         { id: "low", name: "Poorly rated", hint: () => "Scored below " + sc(60) + "." },
         { id: "quick", name: () => isManga() ? "Quick read" : "Quick watch", hint: () => isManga() ? "15 chapters or fewer left." : "Two and a half hours or less left." },
@@ -1569,6 +2001,85 @@ const Rules = (() => {
     let winner = -1         // slice to highlight after a spin
     let started = false
 
+    // ---- Where titles come from ----
+    const everything = () => S.from === "all"
+    const extra = { ANIME: new Map(), MANGA: new Map() }        // titles that aren't on your lists
+    const listDone = { ANIME: false, MANGA: false }             // your list arrived, or couldn't be read
+    const pools = {}                                            // what each search of AniList has found
+    const asking = new Set()                                    // searches that haven't answered yet
+    const restored = new Set()                                  // searches whose saved wheel was already asked for
+    const lookedUp = new Set()                                  // picks whose details were already asked for
+    let short = false                                           // the wheel was dealt before enough was found
+    const pool = () => pools[Rules.searchKey(S)]
+    const find = (type, id) => (data[type] || []).find((m) => m.id === id) || extra[type].get(id)
+    // Everything that can be picked before the filters. Your own copy of a title knows your progress.
+    function source() {
+        if (!everything()) return data[S.type] || []
+        const p = pool()
+        if (!p) return []
+        const mine = new Map((data[S.type] || []).map((m) => [m.id, m]))
+        return p.items.map((m) => mine.get(m.id) || m)
+    }
+    const ready = () => (everything() ? listDone[S.type] && !!pool() : data[S.type] !== null && !Rules.needFans(data[S.type], S).length)
+    // Whether more could still turn up. It gives up after a few searches that add nothing.
+    const more = () => { const p = pool(); return everything() && !!p && !p.end && p.dry < 4 }
+
+    // Empties the wheel and says why.
+    function blank(text) {
+        wheel = []; winner = dropping = -1
+        stale = false
+        draw(); showDeck(); status()
+        $("ticker").textContent = text
+    }
+    let searchTimer = 0
+    // Searches AniList with the current options. Waits a moment, in case more options are about to change.
+    function search(now) {
+        clearTimeout(searchTimer)
+        searchTimer = setTimeout(() => {
+            const key = Rules.searchKey(S)
+            if (!everything() || asking.has(key)) return
+            asking.add(key)
+            webview.send("search", { type: S.type, key: key, data: JSON.stringify(S), have: pools[key] ? pools[key].items.length : 0 })
+        }, now ? 0 : 500)
+    }
+    // True once there is something to deal from. If not, it asks for what's missing.
+    function prepare() {
+        if (ready()) return true
+        if (!everything()) {
+            if (!data[S.type]) return true
+            const need = Rules.needFans(data[S.type], S).map((m) => m.id)
+            blank("Checking how popular your titles are\u2026")
+            if (!asking.has("fans" + S.type)) {
+                asking.add("fans" + S.type)
+                webview.send("lookup", { type: S.type, what: "fans", ids: JSON.stringify(need) })
+            }
+            return false
+        }
+        blank("Looking through AniList\u2026")
+        const key = Rules.searchKey(S), saved = wheels[S.type]
+        if (pools[key]) return false // only waiting for your list
+        if (saved && saved.signature === signature() && saved.ids.length && !restored.has(key)) {
+            restored.add(key)
+            asking.add(key)
+            webview.send("lookup", { type: S.type, what: "wheel", key: key, ids: JSON.stringify(saved.ids) })
+        } else if (!asking.has(key)) search()
+        return false
+    }
+    // Keeps enough titles waiting that the wheel can be dealt again.
+    function topUp() {
+        if (!more() || spinning || asking.has(Rules.searchKey(S))) return
+        if (fresh().length < S.wheelSize + 10) search(true)
+    }
+    // Details for picks that aren't on your lists.
+    function lookUpPicks(ids) {
+        if (!listDone[S.type]) return
+        const type = S.type
+        const missing = ids.filter((id) => !find(type, id) && !lookedUp.has(type + id))
+        if (!missing.length) return
+        missing.forEach((id) => lookedUp.add(type + id))
+        webview.send("lookup", { type: type, what: "picks", ids: JSON.stringify(missing) })
+    }
+
     const cardsOn = () => S.style === "cards"
     const say = (wheelText, cardText) => (cardsOn() ? cardText : wheelText)
     const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -1589,26 +2100,28 @@ const Rules = (() => {
         return Rules.draw(items, S.wheelSize, { favor: "off" }, random)
     }
 
-    const fresh = () => Rules.pool(data[S.type] || [], S, history.concat(removed))
+    const fresh = () => Rules.pool(source(), S, history.concat(removed))
     // The landed slice stays on show until the next spin, but it no longer counts.
     const slicesLeft = () => wheel.length - (dropping >= 0 || (winner >= 0 && S.avoidRecent) ? 1 : 0)
     // Which options the wheel was dealt with. When they change, a new wheel is needed.
-    const signature = () => JSON.stringify([S.mode, S.season, S.favor, S.lists, S.formats, S.need, S.ban, S.wheelSize].concat(NUMBERS.map((k) => S[k]), CHECKS.map((k) => S[k])))
+    const signature = () => JSON.stringify([S.from, S.skipMine, S.mode, S.season, S.favor, S.lists, S.formats, S.need, S.ban, S.wheelSize].concat(NUMBERS.map((k) => S[k]), CHECKS.map((k) => S[k])))
 
     function saveWheel() {
-        if (!data[S.type]) return
+        if (!ready()) return
         const ids = wheel.filter((m, i) => !(i === winner && S.avoidRecent)).map((m) => m.id)
         wheels[S.type] = { signature: signature(), ids: ids }
         webview.send("wheel", { type: S.type, data: JSON.stringify(wheels[S.type]), stamp: stamp() })
     }
     // Brings back the wheel that was in use, or deals a new one when the options changed.
     function buildWheel(dealAgain) {
+        if (!prepare()) return
         const items = fresh()
         const saved = wheels[S.type]
         let next = []
         if (!dealAgain && saved && saved.signature === signature()) next = saved.ids.map((id) => items.find((m) => m.id === id)).filter(Boolean)
         const same = next.length > 0 && winner < 0 && next.length === wheel.length && next.every((m, i) => m.id === wheel[i].id)
         wheel = next.length ? next : deal(items)
+        short = !next.length && wheel.length < S.wheelSize
         odds = { favor: S.favor }
         stale = false
         dropping = winner = -1
@@ -1620,29 +2133,31 @@ const Rules = (() => {
         draw()
         showDeck()
         status()
+        topUp()
     }
 
     function status() {
-        const loaded = data[S.type] !== null
+        const loaded = ready()
         const waiting = fresh().length
         const left = slicesLeft()
-        const all = loaded && !waiting && Rules.matching(data[S.type], S).length > 0 // everything has been landed on
+        const hunting = loaded && !waiting && more()
+        const all = loaded && !waiting && !hunting && Rules.matching(source(), S).length > 0 // everything has been landed on
         const button = spinning ? (!picking ? "Skip" : table.length > 1 && pull ? "Flip all" : "Pick for me") : left || stale || !waiting ? say("Spin", "Draw") : say("New wheel", "New deck")
         $("spin").disabled = !spinning && !waiting
         $("spin").textContent = button
         $("spin").classList.toggle("skip", spinning)
         $("spin").classList.toggle("long", button === "New wheel")
         document.querySelectorAll("#types button, #styles button, #flips button").forEach((b) => { b.disabled = spinning })
-        $("shuffle").hidden = waiting <= left || !left
+        $("shuffle").hidden = !left || (waiting <= left && !more())
         $("shuffle").disabled = spinning
         $("clear").disabled = $("pastToggle").disabled = spinning
         $("putBack").hidden = spinning || !all
         $("count").textContent = !loaded ? "" : stale ? say("Your next spin", "Your next draw") + " uses the new options."
             : all ? "That's everything that matches." : !waiting ? ""
-            : !left ? say("Wheel", "Deck") + " finished. " + waiting + " more waiting."
-            : waiting > left ? left + " of " + waiting + " titles" : left + (left === 1 ? " title" : " titles")
+            : !left ? say("Wheel", "Deck") + " finished. " + (everything() ? "There's more waiting." : waiting + " more waiting.")
+            : everything() ? left + (left === 1 ? " title" : " titles") + " from all of AniList" : waiting > left ? left + " of " + waiting + " titles" : left + (left === 1 ? " title" : " titles")
         if (!spinning && loaded) {
-            const empty = !data[S.type].length ? "Your " + S.type.toLowerCase() + " list is empty."
+            const empty = hunting ? "Looking through AniList\u2026" : everything() ? (all ? "You've landed on them all" : "Nothing matches. Loosen a filter.") : !data[S.type].length ? "Your " + S.type.toLowerCase() + " list is empty."
                 : !S.lists.length ? "Pick at least one list." : all ? "You've landed on them all" : "Nothing matches. Loosen a filter or pick another list."
             $("ticker").textContent = winner >= 0 ? wheel[winner].title : !waiting ? empty : "Press " + say("Spin", "Draw") + " to pick " + (Math.min(S.pulls, waiting) > 1 ? Math.min(S.pulls, waiting) : "one")
         }
@@ -2138,8 +2653,9 @@ const Rules = (() => {
 
     // Spins once, or several times in a row. Only the first spin is full length.
     async function spin() {
-        if (spinning || !data[S.type]) return
+        if (spinning) return
         if (stale) buildWheel()
+        if (!ready()) return
         if (!slicesLeft()) {
             if (fresh().length) buildWheel(true) // the wheel is used up, so deal the next one
             return
@@ -2219,6 +2735,7 @@ const Rules = (() => {
         status()
         renderPicks(batch.length)
         if (!last) return
+        topUp()
         chime()
         if (pull) { // light the whole pull up together
             [...$("picks").children].forEach((c, i) => {
@@ -2249,7 +2766,7 @@ const Rules = (() => {
     }
     function pickCard(h, number) {
         // A pick that has since left the list still shows its name and cover.
-        const m = (data[h.type] || []).find((x) => x.id === h.id)
+        const m = find(h.type, h.id)
         const card = el("article", "pick"), row = el("button", "row"), name = el("div", "name")
         card.dataset.id = h.id
         if (m && m.banner) {
@@ -2275,7 +2792,7 @@ const Rules = (() => {
             }
         }
         const next = m ? Rules.openLabel(m, isManga()) : "Open"
-        const open = el("button", "btn main open-page", !SITE ? next : next === "Open" ? "Open on AniList" : next.replace("Continue on ", "") + " is next on AniList")
+        const open = el("button", "btn main open-page", !SITE ? next : (next === "Open" ? "Open on " : next.replace("Continue on ", "") + " is next on ") + (SITE.mal && m && m.mal ? "MyAnimeList" : "AniList"))
         open.onclick = () => webview.send("open", { id: h.id, type: h.type })
         const remove = el("button", "btn remove", "Remove")
         remove.title = "Takes it off this list. It stays off the wheel until you clear."
@@ -2293,11 +2810,11 @@ const Rules = (() => {
     const firsts = new Map()
     function checkSequel(id) {
         const key = S.type + id
-        const m = (data[S.type] || []).find((x) => x.id === id)
+        const m = find(S.type, id)
         if (!Rules.mayNeedPrequel(m)) return
         if (firsts.has(key)) return showSequel(id)
         firsts.set(key, null)
-        webview.send("sequel", { id: id, type: S.type })
+        webview.send("sequel", { id: id, type: S.type, date: m.date })
     }
     function showSequel(id) {
         const first = firsts.get(S.type + id)
@@ -2371,6 +2888,7 @@ const Rules = (() => {
             box.lastChild.getBoundingClientRect() // start from closed, so it opens with an animation
         }
         select(selected)
+        lookUpPicks(list.map((x) => x.h.id))
     }
     // ---- Past lists ----
     let showPast = false
@@ -2430,17 +2948,25 @@ const Rules = (() => {
 
     function renderControls() {
         const items = data[S.type] || []
+        const guest = !!SITE && SITE.guest
+        $("from").hidden = $("skipRow").hidden = guest
+        $("from").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.from === S.from)))
+        $("fromMine").hidden = everything()
+        $("fromAll").hidden = !everything()
+        $("skipMine").checked = S.skipMine
+        $("allLists").setAttribute("aria-pressed", String(Rules.allLists(S)))
+        $("allLists").textContent = Rules.allLists(S) ? "Just Planning" : "All"
         document.querySelectorAll("#types button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.type === S.type)))
-        chips("modes", MODES.map((m) => ({ key: m.id, text: label(m.name), on: m.id === S.mode })), (k) => Rules.setMode(S, k))
+        chips("modes", MODES.filter((m) => (everything() ? !Rules.LIST_ONLY.includes(m.id) : !(SITE && SITE.mal && m.id === "dusty"))).map((m) => ({ key: m.id, text: label(m.name), on: m.id === S.mode })), (k) => Rules.setMode(S, k))
         $("modehint").textContent = MODES.find((m) => m.id === S.mode).hint()
         chips("lists", LISTS.map((l) => ({ key: l[0], text: (isManga() && l[2]) || l[1], on: S.lists.includes(l[0]) })), (k) => { S.lists = toggle(S.lists, k) })
         $("seasonBox").hidden = isManga()
         chips("seasons", Rules.seasons.map((x) => ({ key: x[0], text: x[1], on: S.season === x[0] })), (k) => Rules.setSeason(S, k))
         chips("favors", Rules.favors.map((f) => ({ key: f[0], text: f[1], on: S.favor === f[0] })), (k) => { S.favor = k })
         $("favorHint").textContent = S.favor === "off" ? "Everything is equally likely." : S.favor === "some" ? sc(90) + " is 3 times as likely as " + sc(60) + "." : sc(90) + " is 8 times as likely as " + sc(60) + "."
-        const formats = Object.keys(FORMATS).filter((f) => S.formats.includes(f) || items.some((m) => m.format === f))
+        const formats = everything() ? Rules.formatsFor(S.type) : Object.keys(FORMATS).filter((f) => S.formats.includes(f) || items.some((m) => m.format === f))
         chips("formats", formats.map((f) => ({ key: f, text: FORMATS[f], on: S.formats.includes(f) })), (k) => { S.formats = toggle(S.formats, k) })
-        const genres = [...new Set(items.filter((m) => S.adult || !m.adult).flatMap((m) => m.genres).concat(S.need, S.ban))].sort()
+        const genres = everything() ? Rules.genres : [...new Set(items.filter((m) => S.adult || !m.adult).flatMap((m) => m.genres).concat(S.need, S.ban))].sort()
         chips("genres", genres.map((g) => {
             const yes = S.need.includes(g), no = S.ban.includes(g)
             return { key: g, text: g, cls: yes ? "yes" : no ? "no" : "", aria: g + (yes ? ", required" : no ? ", excluded" : "") }
@@ -2579,28 +3105,36 @@ const Rules = (() => {
     let lastStamp = 0
     const stamp = () => (lastStamp = Math.max(lastStamp + 1, Date.now()))
     const remember = () => webview.send("settings", { data: JSON.stringify(S), stamp: stamp() })
+    // Without an account there are no lists to pick from.
+    const noLists = () => { if (SITE && SITE.guest) Rules.setFrom(S, "all") }
     function changed(before) {
+        noLists()
         undo = before || null // only a reset can be undone, until something else changes
         note("")
         remember()
         renderControls()
         renderSizes()
         renderPresets()
+        showLoading()
+        if (!everything() && !data[S.type] && !loading[S.type]) return request(false)
         if (!spinning) return buildWheel()
+        if (everything() && !pool()) search() // so it's ready for the next spin
         stale = wheels[S.type] && wheels[S.type].signature !== signature() // the next spin picks up the change
         status()
     }
 
     const loading = { ANIME: false, MANGA: false }
-    const showLoading = () => { $("refresh").disabled = loading[S.type] }
+    const showLoading = () => {
+        $("refresh").disabled = loading[S.type]
+        $("refresh").textContent = everything() ? "Search again" : "Refresh list"
+        $("refresh").hidden = !!SITE && !everything() && SITE.mal // that list only changes when a new file is added
+    }
     function request(fresh) {
         loading[S.type] = true
         showLoading()
-        if (!data[S.type]) {
-            wheel = []; winner = dropping = -1
-            draw(); showDeck(); status()
-        }
-        $("ticker").textContent = data[S.type] ? "Refreshing your list…" : "Loading your list…"
+        if (everything()) prepare()
+        else if (!data[S.type]) blank("Loading your list\u2026")
+        else $("ticker").textContent = "Refreshing your list\u2026"
         webview.send("load", { type: S.type, fresh: !!fresh })
     }
 
@@ -2613,9 +3147,8 @@ const Rules = (() => {
             wheel = []; winner = dropping = -1
             const cached = data[S.type]
             changed()
-            showLoading()
             if (!cached && !loading[S.type]) request(false)
-            else if (!cached) $("ticker").textContent = "Loading your list…"
+            else if (!cached && !everything()) $("ticker").textContent = "Loading your list…"
         }
     })
     NUMBERS.forEach((k) => {
@@ -2632,16 +3165,32 @@ const Rules = (() => {
         row.append(box, " " + text)
         return row
     }))
+    $("from").querySelectorAll("button").forEach((b) => {
+        b.onclick = () => { if (S.from !== b.dataset.from) { Rules.setFrom(S, b.dataset.from); changed() } }
+    })
+    $("allLists").onclick = () => { Rules.toggleAll(S); changed() }
+    $("skipMine").onchange = () => { S.skipMine = $("skipMine").checked; changed() }
     CHECKS.forEach((k) => { $(k).onchange = () => { S[k] = $(k).checked; changed() } })
     $("spin").onclick = () => {
         if (!spinning) { wakeSound(); spin() }
         else if (performance.now() - spunAt > 400) { skip = true; if (wake) wake(); if (choose) choose() } // a double click on Spin shouldn't skip
     }
-    $("shuffle").onclick = () => { if (!spinning) buildWheel(true) }
-    $("refresh").onclick = () => { if (!spinning) request(true) }
+    $("shuffle").onclick = () => {
+        if (spinning) return
+        buildWheel(true)
+        if (more() && pool().items.length < 400) search(true) // so shuffling keeps bringing new titles
+    }
+    $("refresh").onclick = () => {
+        if (spinning) return
+        if (!everything()) return request(true)
+        const p = pool()
+        if (p) p.dry = 0
+        if (p && p.items.length) $("shuffle").onclick()
+        else { delete pools[Rules.searchKey(S)]; if (data[S.type]) buildWheel(); else request(false) }
+    }
     $("reset").onclick = () => {
         const before = Rules.filtersOf(S)
-        const base = Rules.filtersOf(defaults())
+        const base = Rules.filtersOf(Object.assign(defaults(), SITE && SITE.guest ? { from: "all" } : {}))
         if (Rules.sameFilters(before, base)) return note("Everything is already at its default.")
         Rules.useFilters(S, base)
         preset = null
@@ -2676,6 +3225,7 @@ const Rules = (() => {
         wheels = msg.wheels || {}
         presets = msg.presets || []
         S = Rules.restore(msg.settings)
+        noLists()
         renderControls()
         renderSizes()
         showScales()
@@ -2693,11 +3243,11 @@ const Rules = (() => {
         S = Rules.restore(JSON.parse(raw))
         Rules.setType(S, type) // stay on the tab that is open
         if (S.scoreAs !== scale) renderScores()
-        if (data[S.type]) changed()
+        if (data[S.type] || everything()) changed()
     })
     // Takes titles off the wheel that were picked in the tray while this page was open.
     function dropUsed() {
-        if (spinning || !S.avoidRecent || !data[S.type]) return
+        if (spinning || !S.avoidRecent || !ready()) return
         const ok = new Set(fresh().map((m) => m.id))
         const kept = wheel.filter((m, i) => i === winner || ok.has(m.id))
         if (kept.length === wheel.length) return
@@ -2733,16 +3283,60 @@ const Rules = (() => {
         firsts.set(msg.type + msg.id, msg.first)
         if (msg.type === S.type) showSequel(msg.id)
     })
+    webview.on("found", (raw) => {
+        const msg = JSON.parse(raw)
+        asking.delete(msg.key)
+        const mine = everything() && msg.key === Rules.searchKey(S)
+        if (msg.error) {
+            if (!mine || spinning) return
+            if (pool()) { pool().dry = 9; status() } // what's there stays usable
+            else $("ticker").textContent = msg.error
+            return
+        }
+        const p = pools[msg.key] = pools[msg.key] || { items: [], end: false, dry: 0 }
+        const before = mine ? fresh().length : 0
+        const have = new Set(p.items.map((m) => m.id))
+        msg.items.forEach((m) => { if (!have.has(m.id)) p.items.push(m); extra[msg.type].set(m.id, m) })
+        p.end = msg.end
+        if (!mine) return
+        p.dry = fresh().length > before ? 0 : p.dry + 1
+        if (spinning) return
+        if (!wheel.length || (short && winner < 0)) buildWheel(short)
+        else { status(); topUp() }
+    })
+    webview.on("looked", (raw) => {
+        const msg = JSON.parse(raw)
+        if (msg.what === "fans") {
+            asking.delete("fans" + msg.type)
+            const fans = new Map(msg.items.map((m) => [m.id, m.fans]))
+            ;(data[msg.type] || []).forEach((m) => { if (fans.has(m.id)) m.fans = fans.get(m.id) })
+            if (msg.type !== S.type || spinning || S.mode !== "hidden" || everything()) return
+            if (msg.failed) $("ticker").textContent = "Couldn't check how popular your titles are. Pick the mode again to retry."
+            else buildWheel()
+            return
+        }
+        msg.items.forEach((m) => extra[msg.type].set(m.id, m))
+        if (msg.what === "wheel") {
+            asking.delete(msg.key)
+            if (msg.items.length && !pools[msg.key]) pools[msg.key] = { items: msg.items, end: false, dry: 0 }
+            if (everything() && !spinning && msg.key === Rules.searchKey(S)) buildWheel()
+        } else if (msg.type === S.type && !spinning && msg.items.length) renderPicks()
+    })
     webview.on("list", (raw) => {
         const msg = JSON.parse(raw)
         loading[msg.type] = false
         showLoading()
         if (msg.error) {
+            listDone[msg.type] = true
+            if (msg.type !== S.type || spinning) return
+            if (everything()) return buildWheel() // that doesn't need your list
             // After a failed refresh, the list that was already there stays usable.
-            if (msg.type === S.type && !spinning) $("ticker").textContent = msg.error
+            $("ticker").textContent = msg.error
+            renderPicks()
             return
         }
         data[msg.type] = msg.items
+        listDone[msg.type] = true
         firsts.clear() // something may have been finished since
         if (msg.type === S.type) renderPicks()
         if (msg.type !== S.type || spinning) return

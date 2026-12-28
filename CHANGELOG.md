@@ -1,5 +1,12 @@
 # What's new
 
+## 1.20
+
+- Pick from **Everything** on AniList, not only your own lists. Works in the tray and without logging in
+- **Hidden gems** mode
+- **All** button for your lists
+- Website: use a MyAnimeList file, or no account at all
+
 ## 1.19
 
 - Fixed **Favor higher rated** counting twice, so slice sizes now show the real odds

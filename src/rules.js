@@ -7,9 +7,12 @@ const Rules = (() => {
     }
     const leftMinutes = (m) => { const n = left(m); return n && m.minutes ? n * m.minutes : null }
     const thisYear = () => new Date().getFullYear() // asked each time, since Seanime can stay open over New Year
+    const GEM = { ANIME: 20000, MANGA: 10000 } // fewer people than this makes it a hidden gem
     const modes = {
         any: () => true,
         surprise: (m) => m.score >= 75 && !m.progress,
+        // Well liked, but on few people's lists. "fans" is null when that isn't known yet.
+        hidden: (m, manga) => m.score >= 75 && m.fans !== null && m.fans < GEM[manga ? "MANGA" : "ANIME"],
         high: (m) => m.score >= 80,
         low: (m) => m.score > 0 && m.score < 60,
         quick: (m, manga) => { const n = manga ? left(m) : leftMinutes(m); return n > 0 && n <= (manga ? 15 : 150) },
@@ -21,6 +24,9 @@ const Rules = (() => {
         "00s": (m) => m.year >= 2000 && m.year < 2010 && m.score >= 70,
         dusty: (m) => m.added > 0 && m.added < Date.now() / 1000 - 31536000,
     }
+    const LIST_ONLY = ["almost", "dusty"] // modes that only make sense for your own lists
+    const genres = ["Action", "Adventure", "Comedy", "Drama", "Ecchi", "Fantasy", "Horror", "Mahou Shoujo", "Mecha", "Music", "Mystery", "Psychological", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller"]
+    const formatsFor = (type) => (type === "MANGA" ? ["MANGA", "NOVEL", "ONE_SHOT"] : ["TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC"])
     const lists = [["CURRENT", "Watching", "Reading"], ["PLANNING", "Planning"], ["PAUSED", "Paused"], ["COMPLETED", "Completed"], ["DROPPED", "Dropped"], ["REPEATING", "Repeating"]]
     const formats = { TV: "TV", TV_SHORT: "TV short", MOVIE: "Movie", SPECIAL: "Special", OVA: "OVA", ONA: "ONA", MUSIC: "Music", MANGA: "Manga", NOVEL: "Novel", ONE_SHOT: "One-shot" }
     const checks = [["avoidRecent", "Don't land on the same title twice"], ["finishedOnly", "Only finished releases"], ["unreleased", "Include titles that aren't out yet"], ["adult", "Include adult titles"]]
@@ -84,7 +90,7 @@ const Rules = (() => {
     // Only titles that haven't been started are worth checking for an earlier season.
     const mayNeedPrequel = (m) => !!m && !m.progress && !["CURRENT", "COMPLETED", "REPEATING"].includes(m.list)
     const defaults = () => ({
-        type: "ANIME", mode: "any", season: "ANY", favor: "off", lists: ["PLANNING"], formats: [], need: [], ban: [],
+        type: "ANIME", mode: "any", season: "ANY", favor: "off", from: "mine", skipMine: true, lists: ["PLANNING"], formats: [], need: [], ban: [],
         scoreMin: null, scoreMax: null, yearMin: null, yearMax: null, lenMin: null, lenMax: null,
         perPage: 5, wheelSize: 20, pulls: 1, sound: false, style: "wheel", flip: "self", scoreAs: 100, avoidRecent: true, finishedOnly: false, unreleased: false, adult: false,
     })
@@ -99,6 +105,8 @@ const Rules = (() => {
         })
         if (S.type !== "MANGA") S.type = "ANIME"
         if (!modes[S.mode]) S.mode = "any"
+        if (S.from !== "all") S.from = "mine"
+        setFrom(S, S.from)
         setSeason(S, S.season)
         S.perPage = S.perPage === 10 ? 10 : 5
         if (!wheelSizes.includes(S.wheelSize)) S.wheelSize = 20
@@ -109,13 +117,21 @@ const Rules = (() => {
         if (!pullSizes.includes(S.pulls)) S.pulls = 1
         return S
     }
+    // Pick from "mine", which is your lists, or "all" of AniList.
+    const setFrom = (S, from) => {
+        S.from = from === "all" ? "all" : "mine"
+        if (S.from === "all" && LIST_ONLY.includes(S.mode)) S.mode = "any"
+    }
+    // Every list at once, or back to just Planning.
+    const allLists = (S) => lists.every((l) => S.lists.includes(l[0]))
+    const toggleAll = (S) => { S.lists = allLists(S) ? ["PLANNING"] : lists.map((l) => l[0]) }
     const setMode = (S, mode) => {
-        S.mode = modes[mode] ? mode : "any"
+        S.mode = modes[mode] && !(S.from === "all" && LIST_ONLY.includes(mode)) ? mode : "any"
         // Planned titles have no progress, so this mode needs lists that do.
         if (S.mode === "almost" && !S.lists.includes("CURRENT") && !S.lists.includes("PAUSED")) S.lists = S.lists.concat("CURRENT", "PAUSED")
     }
     // Presets hold the filters only, not things like the wheel size.
-    const FILTERS = ["mode", "season", "favor", "lists", "formats", "need", "ban", "scoreMin", "scoreMax", "yearMin", "yearMax", "lenMin", "lenMax"].concat(checks.map((c) => c[0]))
+    const FILTERS = ["from", "skipMine", "mode", "season", "favor", "lists", "formats", "need", "ban", "scoreMin", "scoreMax", "yearMin", "yearMax", "lenMin", "lenMax"].concat(checks.map((c) => c[0]))
     const PRESET_LIMIT = 12
     const filtersOf = (S) => {
         const f = {}
@@ -139,7 +155,7 @@ const Rules = (() => {
         S.formats = []; S.lenMin = S.lenMax = null
     }
     const within = (v, lo, hi) => (lo === null && hi === null) || (v !== null && (lo === null || v >= lo) && (hi === null || v <= hi))
-    const matches = (m, S) => S.lists.includes(m.list)
+    const matches = (m, S) => (S.from === "all" ? !S.skipMine || !m.list : S.lists.includes(m.list))
         && (S.adult || !m.adult)
         && (S.unreleased || m.release !== "NOT_YET_RELEASED")
         && (!S.finishedOnly || m.release === "FINISHED")
@@ -151,6 +167,10 @@ const Rules = (() => {
         && S.need.every((g) => m.genres.includes(g))
         && !S.ban.some((g) => m.genres.includes(g))
         && modes[S.mode](m, S.type === "MANGA")
+    // Everything that changes what a search of AniList finds.
+    const searchKey = (S) => JSON.stringify([S.type, S.mode, S.season, S.formats.slice().sort(), S.need.slice().sort(), S.ban.slice().sort(), S.scoreMin, S.scoreMax, S.yearMin, S.yearMax, S.lenMin, S.lenMax, S.finishedOnly, S.unreleased, S.adult])
+    // Titles that need their popularity looked up before Hidden gems can tell.
+    const needFans = (items, S) => (S.mode !== "hidden" || S.from === "all" ? [] : matching(items, Object.assign({}, S, { mode: "any" })).filter((m) => m.score >= 75 && m.fans === null))
     const HISTORY_LIMIT = 2000
     const matching = (items, S) => items.filter((m) => matches(m, S))
     // Titles that can still be picked. "used" is what was landed on or removed since the last Clear.
@@ -159,5 +179,5 @@ const Rules = (() => {
         const gone = new Set(used.filter((h) => h.type === S.type).map((h) => h.id))
         return matching(items, S).filter((m) => !gone.has(m.id))
     }
-    return { HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, pullSizes, favors, weight, draw, mayNeedPrequel, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, scales, showScore, readScore, facts, openLabel, seasons, setSeason, setMode, setType, PRESET_LIMIT, filtersOf, useFilters, sameFilters, matching, pool }
+    return { GEM, LIST_ONLY, genres, formatsFor, setFrom, allLists, toggleAll, searchKey, needFans, HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, pullSizes, favors, weight, draw, mayNeedPrequel, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, scales, showScore, readScore, facts, openLabel, seasons, setSeason, setMode, setType, PRESET_LIMIT, filtersOf, useFilters, sameFilters, matching, pool }
 })()

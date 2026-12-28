@@ -13,6 +13,7 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+* { -webkit-tap-highlight-color: transparent; }
 /* Seanime resizes the frame a moment after the page grows. Without this, a scrollbar flashes and shifts everything. */
 html { scrollbar-width: none; }
 html::-webkit-scrollbar { display: none; }
@@ -57,6 +58,9 @@ canvas { display: block; width: 100%; height: 100%; will-change: transform; }
 #spin:disabled { opacity: 1; background: #26262d; color: #9298a3; }
 .under { max-width: 560px; margin: 18px auto 0; text-align: center; }
 .count { min-height: 21px; }
+.head.small { margin: 8px 0 0; }
+#skipRow input { accent-color: var(--brand); }
+#skipRow { display: flex; align-items: center; gap: 8px; margin-top: 10px; cursor: pointer; }
 #ticker { font-size: 17px; font-weight: 600; min-height: 26px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Cards. Each one is laid out from the middle of the table and moved with a transform. */
@@ -282,7 +286,10 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
                 <div class="muted" id="presetNote" role="status" hidden></div>
             </section>
             <div>
-            <section class="card"><div class="head"><h2>Lists</h2><span class="muted">Select multiple</span></div><div class="chips grid" id="lists"></div></section>
+            <section class="card" id="fromBox"><div class="head"><h2>Pick from</h2><span class="seg" id="from" role="group" aria-label="Where titles come from"><button data-from="mine">My lists</button><button data-from="all">Everything</button></span></div>
+                <div id="fromMine"><div class="chips grid" id="lists"></div><div class="head small"><span class="muted">Select multiple</span><button class="link" id="allLists">All</button></div></div>
+                <div id="fromAll" hidden><div class="muted">Anything on AniList that fits your options.</div><label id="skipRow"><input type="checkbox" id="skipMine"> Leave out titles on my lists</label></div>
+            </section>
             <section class="card" id="seasonBox"><h2>Season</h2><div class="chips five" id="seasons"></div></section>
             <section class="card" id="yearBox"><h2>Year range</h2><div class="range"><input type="number" id="yearMin" aria-label="Earliest year" placeholder="Any"><span class="muted">to</span><input type="number" id="yearMax" aria-label="Latest year" placeholder="Any"></div></section>
             </div>
@@ -309,7 +316,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
 <script>
 (function () {
     "use strict"
-    const SITE = !!window.HEADSPIN_SITE // the website version, outside Seanime
+    const SITE = window.HEADSPIN_SITE || null // the website version, outside Seanime
     const $ = (id) => document.getElementById(id)
     const TAU = Math.PI * 2
 
@@ -323,6 +330,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     const MODES = [
         { id: "any", name: "Anything", hint: () => "Every title that passes your filters." },
         { id: "surprise", name: "Surprise me", hint: () => "Well-liked titles you haven't started, scored " + sc(75) + " or higher." },
+        { id: "hidden", name: "Hidden gems", hint: () => "Scored " + sc(75) + " or higher, and on few people's lists." },
         { id: "high", name: "Highly rated", hint: () => "Scored " + sc(80) + " or higher." },
         { id: "low", name: "Poorly rated", hint: () => "Scored below " + sc(60) + "." },
         { id: "quick", name: () => isManga() ? "Quick read" : "Quick watch", hint: () => isManga() ? "15 chapters or fewer left." : "Two and a half hours or less left." },
@@ -364,6 +372,85 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     let winner = -1         // slice to highlight after a spin
     let started = false
 
+    // ---- Where titles come from ----
+    const everything = () => S.from === "all"
+    const extra = { ANIME: new Map(), MANGA: new Map() }        // titles that aren't on your lists
+    const listDone = { ANIME: false, MANGA: false }             // your list arrived, or couldn't be read
+    const pools = {}                                            // what each search of AniList has found
+    const asking = new Set()                                    // searches that haven't answered yet
+    const restored = new Set()                                  // searches whose saved wheel was already asked for
+    const lookedUp = new Set()                                  // picks whose details were already asked for
+    let short = false                                           // the wheel was dealt before enough was found
+    const pool = () => pools[Rules.searchKey(S)]
+    const find = (type, id) => (data[type] || []).find((m) => m.id === id) || extra[type].get(id)
+    // Everything that can be picked before the filters. Your own copy of a title knows your progress.
+    function source() {
+        if (!everything()) return data[S.type] || []
+        const p = pool()
+        if (!p) return []
+        const mine = new Map((data[S.type] || []).map((m) => [m.id, m]))
+        return p.items.map((m) => mine.get(m.id) || m)
+    }
+    const ready = () => (everything() ? listDone[S.type] && !!pool() : data[S.type] !== null && !Rules.needFans(data[S.type], S).length)
+    // Whether more could still turn up. It gives up after a few searches that add nothing.
+    const more = () => { const p = pool(); return everything() && !!p && !p.end && p.dry < 4 }
+
+    // Empties the wheel and says why.
+    function blank(text) {
+        wheel = []; winner = dropping = -1
+        stale = false
+        draw(); showDeck(); status()
+        $("ticker").textContent = text
+    }
+    let searchTimer = 0
+    // Searches AniList with the current options. Waits a moment, in case more options are about to change.
+    function search(now) {
+        clearTimeout(searchTimer)
+        searchTimer = setTimeout(() => {
+            const key = Rules.searchKey(S)
+            if (!everything() || asking.has(key)) return
+            asking.add(key)
+            webview.send("search", { type: S.type, key: key, data: JSON.stringify(S), have: pools[key] ? pools[key].items.length : 0 })
+        }, now ? 0 : 500)
+    }
+    // True once there is something to deal from. If not, it asks for what's missing.
+    function prepare() {
+        if (ready()) return true
+        if (!everything()) {
+            if (!data[S.type]) return true
+            const need = Rules.needFans(data[S.type], S).map((m) => m.id)
+            blank("Checking how popular your titles are\u2026")
+            if (!asking.has("fans" + S.type)) {
+                asking.add("fans" + S.type)
+                webview.send("lookup", { type: S.type, what: "fans", ids: JSON.stringify(need) })
+            }
+            return false
+        }
+        blank("Looking through AniList\u2026")
+        const key = Rules.searchKey(S), saved = wheels[S.type]
+        if (pools[key]) return false // only waiting for your list
+        if (saved && saved.signature === signature() && saved.ids.length && !restored.has(key)) {
+            restored.add(key)
+            asking.add(key)
+            webview.send("lookup", { type: S.type, what: "wheel", key: key, ids: JSON.stringify(saved.ids) })
+        } else if (!asking.has(key)) search()
+        return false
+    }
+    // Keeps enough titles waiting that the wheel can be dealt again.
+    function topUp() {
+        if (!more() || spinning || asking.has(Rules.searchKey(S))) return
+        if (fresh().length < S.wheelSize + 10) search(true)
+    }
+    // Details for picks that aren't on your lists.
+    function lookUpPicks(ids) {
+        if (!listDone[S.type]) return
+        const type = S.type
+        const missing = ids.filter((id) => !find(type, id) && !lookedUp.has(type + id))
+        if (!missing.length) return
+        missing.forEach((id) => lookedUp.add(type + id))
+        webview.send("lookup", { type: type, what: "picks", ids: JSON.stringify(missing) })
+    }
+
     const cardsOn = () => S.style === "cards"
     const say = (wheelText, cardText) => (cardsOn() ? cardText : wheelText)
     const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -384,26 +471,28 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         return Rules.draw(items, S.wheelSize, { favor: "off" }, random)
     }
 
-    const fresh = () => Rules.pool(data[S.type] || [], S, history.concat(removed))
+    const fresh = () => Rules.pool(source(), S, history.concat(removed))
     // The landed slice stays on show until the next spin, but it no longer counts.
     const slicesLeft = () => wheel.length - (dropping >= 0 || (winner >= 0 && S.avoidRecent) ? 1 : 0)
     // Which options the wheel was dealt with. When they change, a new wheel is needed.
-    const signature = () => JSON.stringify([S.mode, S.season, S.favor, S.lists, S.formats, S.need, S.ban, S.wheelSize].concat(NUMBERS.map((k) => S[k]), CHECKS.map((k) => S[k])))
+    const signature = () => JSON.stringify([S.from, S.skipMine, S.mode, S.season, S.favor, S.lists, S.formats, S.need, S.ban, S.wheelSize].concat(NUMBERS.map((k) => S[k]), CHECKS.map((k) => S[k])))
 
     function saveWheel() {
-        if (!data[S.type]) return
+        if (!ready()) return
         const ids = wheel.filter((m, i) => !(i === winner && S.avoidRecent)).map((m) => m.id)
         wheels[S.type] = { signature: signature(), ids: ids }
         webview.send("wheel", { type: S.type, data: JSON.stringify(wheels[S.type]), stamp: stamp() })
     }
     // Brings back the wheel that was in use, or deals a new one when the options changed.
     function buildWheel(dealAgain) {
+        if (!prepare()) return
         const items = fresh()
         const saved = wheels[S.type]
         let next = []
         if (!dealAgain && saved && saved.signature === signature()) next = saved.ids.map((id) => items.find((m) => m.id === id)).filter(Boolean)
         const same = next.length > 0 && winner < 0 && next.length === wheel.length && next.every((m, i) => m.id === wheel[i].id)
         wheel = next.length ? next : deal(items)
+        short = !next.length && wheel.length < S.wheelSize
         odds = { favor: S.favor }
         stale = false
         dropping = winner = -1
@@ -415,29 +504,31 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         draw()
         showDeck()
         status()
+        topUp()
     }
 
     function status() {
-        const loaded = data[S.type] !== null
+        const loaded = ready()
         const waiting = fresh().length
         const left = slicesLeft()
-        const all = loaded && !waiting && Rules.matching(data[S.type], S).length > 0 // everything has been landed on
+        const hunting = loaded && !waiting && more()
+        const all = loaded && !waiting && !hunting && Rules.matching(source(), S).length > 0 // everything has been landed on
         const button = spinning ? (!picking ? "Skip" : table.length > 1 && pull ? "Flip all" : "Pick for me") : left || stale || !waiting ? say("Spin", "Draw") : say("New wheel", "New deck")
         $("spin").disabled = !spinning && !waiting
         $("spin").textContent = button
         $("spin").classList.toggle("skip", spinning)
         $("spin").classList.toggle("long", button === "New wheel")
         document.querySelectorAll("#types button, #styles button, #flips button").forEach((b) => { b.disabled = spinning })
-        $("shuffle").hidden = waiting <= left || !left
+        $("shuffle").hidden = !left || (waiting <= left && !more())
         $("shuffle").disabled = spinning
         $("clear").disabled = $("pastToggle").disabled = spinning
         $("putBack").hidden = spinning || !all
         $("count").textContent = !loaded ? "" : stale ? say("Your next spin", "Your next draw") + " uses the new options."
             : all ? "That's everything that matches." : !waiting ? ""
-            : !left ? say("Wheel", "Deck") + " finished. " + waiting + " more waiting."
-            : waiting > left ? left + " of " + waiting + " titles" : left + (left === 1 ? " title" : " titles")
+            : !left ? say("Wheel", "Deck") + " finished. " + (everything() ? "There's more waiting." : waiting + " more waiting.")
+            : everything() ? left + (left === 1 ? " title" : " titles") + " from all of AniList" : waiting > left ? left + " of " + waiting + " titles" : left + (left === 1 ? " title" : " titles")
         if (!spinning && loaded) {
-            const empty = !data[S.type].length ? "Your " + S.type.toLowerCase() + " list is empty."
+            const empty = hunting ? "Looking through AniList\u2026" : everything() ? (all ? "You've landed on them all" : "Nothing matches. Loosen a filter.") : !data[S.type].length ? "Your " + S.type.toLowerCase() + " list is empty."
                 : !S.lists.length ? "Pick at least one list." : all ? "You've landed on them all" : "Nothing matches. Loosen a filter or pick another list."
             $("ticker").textContent = winner >= 0 ? wheel[winner].title : !waiting ? empty : "Press " + say("Spin", "Draw") + " to pick " + (Math.min(S.pulls, waiting) > 1 ? Math.min(S.pulls, waiting) : "one")
         }
@@ -933,8 +1024,9 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
 
     // Spins once, or several times in a row. Only the first spin is full length.
     async function spin() {
-        if (spinning || !data[S.type]) return
+        if (spinning) return
         if (stale) buildWheel()
+        if (!ready()) return
         if (!slicesLeft()) {
             if (fresh().length) buildWheel(true) // the wheel is used up, so deal the next one
             return
@@ -1014,6 +1106,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         status()
         renderPicks(batch.length)
         if (!last) return
+        topUp()
         chime()
         if (pull) { // light the whole pull up together
             [...$("picks").children].forEach((c, i) => {
@@ -1044,7 +1137,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     }
     function pickCard(h, number) {
         // A pick that has since left the list still shows its name and cover.
-        const m = (data[h.type] || []).find((x) => x.id === h.id)
+        const m = find(h.type, h.id)
         const card = el("article", "pick"), row = el("button", "row"), name = el("div", "name")
         card.dataset.id = h.id
         if (m && m.banner) {
@@ -1070,7 +1163,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             }
         }
         const next = m ? Rules.openLabel(m, isManga()) : "Open"
-        const open = el("button", "btn main open-page", !SITE ? next : next === "Open" ? "Open on AniList" : next.replace("Continue on ", "") + " is next on AniList")
+        const open = el("button", "btn main open-page", !SITE ? next : (next === "Open" ? "Open on " : next.replace("Continue on ", "") + " is next on ") + (SITE.mal && m && m.mal ? "MyAnimeList" : "AniList"))
         open.onclick = () => webview.send("open", { id: h.id, type: h.type })
         const remove = el("button", "btn remove", "Remove")
         remove.title = "Takes it off this list. It stays off the wheel until you clear."
@@ -1088,11 +1181,11 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     const firsts = new Map()
     function checkSequel(id) {
         const key = S.type + id
-        const m = (data[S.type] || []).find((x) => x.id === id)
+        const m = find(S.type, id)
         if (!Rules.mayNeedPrequel(m)) return
         if (firsts.has(key)) return showSequel(id)
         firsts.set(key, null)
-        webview.send("sequel", { id: id, type: S.type })
+        webview.send("sequel", { id: id, type: S.type, date: m.date })
     }
     function showSequel(id) {
         const first = firsts.get(S.type + id)
@@ -1166,6 +1259,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             box.lastChild.getBoundingClientRect() // start from closed, so it opens with an animation
         }
         select(selected)
+        lookUpPicks(list.map((x) => x.h.id))
     }
     // ---- Past lists ----
     let showPast = false
@@ -1225,17 +1319,25 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
 
     function renderControls() {
         const items = data[S.type] || []
+        const guest = !!SITE && SITE.guest
+        $("from").hidden = $("skipRow").hidden = guest
+        $("from").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.from === S.from)))
+        $("fromMine").hidden = everything()
+        $("fromAll").hidden = !everything()
+        $("skipMine").checked = S.skipMine
+        $("allLists").setAttribute("aria-pressed", String(Rules.allLists(S)))
+        $("allLists").textContent = Rules.allLists(S) ? "Just Planning" : "All"
         document.querySelectorAll("#types button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.type === S.type)))
-        chips("modes", MODES.map((m) => ({ key: m.id, text: label(m.name), on: m.id === S.mode })), (k) => Rules.setMode(S, k))
+        chips("modes", MODES.filter((m) => (everything() ? !Rules.LIST_ONLY.includes(m.id) : !(SITE && SITE.mal && m.id === "dusty"))).map((m) => ({ key: m.id, text: label(m.name), on: m.id === S.mode })), (k) => Rules.setMode(S, k))
         $("modehint").textContent = MODES.find((m) => m.id === S.mode).hint()
         chips("lists", LISTS.map((l) => ({ key: l[0], text: (isManga() && l[2]) || l[1], on: S.lists.includes(l[0]) })), (k) => { S.lists = toggle(S.lists, k) })
         $("seasonBox").hidden = isManga()
         chips("seasons", Rules.seasons.map((x) => ({ key: x[0], text: x[1], on: S.season === x[0] })), (k) => Rules.setSeason(S, k))
         chips("favors", Rules.favors.map((f) => ({ key: f[0], text: f[1], on: S.favor === f[0] })), (k) => { S.favor = k })
         $("favorHint").textContent = S.favor === "off" ? "Everything is equally likely." : S.favor === "some" ? sc(90) + " is 3 times as likely as " + sc(60) + "." : sc(90) + " is 8 times as likely as " + sc(60) + "."
-        const formats = Object.keys(FORMATS).filter((f) => S.formats.includes(f) || items.some((m) => m.format === f))
+        const formats = everything() ? Rules.formatsFor(S.type) : Object.keys(FORMATS).filter((f) => S.formats.includes(f) || items.some((m) => m.format === f))
         chips("formats", formats.map((f) => ({ key: f, text: FORMATS[f], on: S.formats.includes(f) })), (k) => { S.formats = toggle(S.formats, k) })
-        const genres = [...new Set(items.filter((m) => S.adult || !m.adult).flatMap((m) => m.genres).concat(S.need, S.ban))].sort()
+        const genres = everything() ? Rules.genres : [...new Set(items.filter((m) => S.adult || !m.adult).flatMap((m) => m.genres).concat(S.need, S.ban))].sort()
         chips("genres", genres.map((g) => {
             const yes = S.need.includes(g), no = S.ban.includes(g)
             return { key: g, text: g, cls: yes ? "yes" : no ? "no" : "", aria: g + (yes ? ", required" : no ? ", excluded" : "") }
@@ -1374,28 +1476,36 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     let lastStamp = 0
     const stamp = () => (lastStamp = Math.max(lastStamp + 1, Date.now()))
     const remember = () => webview.send("settings", { data: JSON.stringify(S), stamp: stamp() })
+    // Without an account there are no lists to pick from.
+    const noLists = () => { if (SITE && SITE.guest) Rules.setFrom(S, "all") }
     function changed(before) {
+        noLists()
         undo = before || null // only a reset can be undone, until something else changes
         note("")
         remember()
         renderControls()
         renderSizes()
         renderPresets()
+        showLoading()
+        if (!everything() && !data[S.type] && !loading[S.type]) return request(false)
         if (!spinning) return buildWheel()
+        if (everything() && !pool()) search() // so it's ready for the next spin
         stale = wheels[S.type] && wheels[S.type].signature !== signature() // the next spin picks up the change
         status()
     }
 
     const loading = { ANIME: false, MANGA: false }
-    const showLoading = () => { $("refresh").disabled = loading[S.type] }
+    const showLoading = () => {
+        $("refresh").disabled = loading[S.type]
+        $("refresh").textContent = everything() ? "Search again" : "Refresh list"
+        $("refresh").hidden = !!SITE && !everything() && SITE.mal // that list only changes when a new file is added
+    }
     function request(fresh) {
         loading[S.type] = true
         showLoading()
-        if (!data[S.type]) {
-            wheel = []; winner = dropping = -1
-            draw(); showDeck(); status()
-        }
-        $("ticker").textContent = data[S.type] ? "Refreshing your list…" : "Loading your list…"
+        if (everything()) prepare()
+        else if (!data[S.type]) blank("Loading your list\u2026")
+        else $("ticker").textContent = "Refreshing your list\u2026"
         webview.send("load", { type: S.type, fresh: !!fresh })
     }
 
@@ -1408,9 +1518,8 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             wheel = []; winner = dropping = -1
             const cached = data[S.type]
             changed()
-            showLoading()
             if (!cached && !loading[S.type]) request(false)
-            else if (!cached) $("ticker").textContent = "Loading your list…"
+            else if (!cached && !everything()) $("ticker").textContent = "Loading your list…"
         }
     })
     NUMBERS.forEach((k) => {
@@ -1427,16 +1536,32 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         row.append(box, " " + text)
         return row
     }))
+    $("from").querySelectorAll("button").forEach((b) => {
+        b.onclick = () => { if (S.from !== b.dataset.from) { Rules.setFrom(S, b.dataset.from); changed() } }
+    })
+    $("allLists").onclick = () => { Rules.toggleAll(S); changed() }
+    $("skipMine").onchange = () => { S.skipMine = $("skipMine").checked; changed() }
     CHECKS.forEach((k) => { $(k).onchange = () => { S[k] = $(k).checked; changed() } })
     $("spin").onclick = () => {
         if (!spinning) { wakeSound(); spin() }
         else if (performance.now() - spunAt > 400) { skip = true; if (wake) wake(); if (choose) choose() } // a double click on Spin shouldn't skip
     }
-    $("shuffle").onclick = () => { if (!spinning) buildWheel(true) }
-    $("refresh").onclick = () => { if (!spinning) request(true) }
+    $("shuffle").onclick = () => {
+        if (spinning) return
+        buildWheel(true)
+        if (more() && pool().items.length < 400) search(true) // so shuffling keeps bringing new titles
+    }
+    $("refresh").onclick = () => {
+        if (spinning) return
+        if (!everything()) return request(true)
+        const p = pool()
+        if (p) p.dry = 0
+        if (p && p.items.length) $("shuffle").onclick()
+        else { delete pools[Rules.searchKey(S)]; if (data[S.type]) buildWheel(); else request(false) }
+    }
     $("reset").onclick = () => {
         const before = Rules.filtersOf(S)
-        const base = Rules.filtersOf(defaults())
+        const base = Rules.filtersOf(Object.assign(defaults(), SITE && SITE.guest ? { from: "all" } : {}))
         if (Rules.sameFilters(before, base)) return note("Everything is already at its default.")
         Rules.useFilters(S, base)
         preset = null
@@ -1471,6 +1596,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         wheels = msg.wheels || {}
         presets = msg.presets || []
         S = Rules.restore(msg.settings)
+        noLists()
         renderControls()
         renderSizes()
         showScales()
@@ -1488,11 +1614,11 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         S = Rules.restore(JSON.parse(raw))
         Rules.setType(S, type) // stay on the tab that is open
         if (S.scoreAs !== scale) renderScores()
-        if (data[S.type]) changed()
+        if (data[S.type] || everything()) changed()
     })
     // Takes titles off the wheel that were picked in the tray while this page was open.
     function dropUsed() {
-        if (spinning || !S.avoidRecent || !data[S.type]) return
+        if (spinning || !S.avoidRecent || !ready()) return
         const ok = new Set(fresh().map((m) => m.id))
         const kept = wheel.filter((m, i) => i === winner || ok.has(m.id))
         if (kept.length === wheel.length) return
@@ -1528,16 +1654,60 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         firsts.set(msg.type + msg.id, msg.first)
         if (msg.type === S.type) showSequel(msg.id)
     })
+    webview.on("found", (raw) => {
+        const msg = JSON.parse(raw)
+        asking.delete(msg.key)
+        const mine = everything() && msg.key === Rules.searchKey(S)
+        if (msg.error) {
+            if (!mine || spinning) return
+            if (pool()) { pool().dry = 9; status() } // what's there stays usable
+            else $("ticker").textContent = msg.error
+            return
+        }
+        const p = pools[msg.key] = pools[msg.key] || { items: [], end: false, dry: 0 }
+        const before = mine ? fresh().length : 0
+        const have = new Set(p.items.map((m) => m.id))
+        msg.items.forEach((m) => { if (!have.has(m.id)) p.items.push(m); extra[msg.type].set(m.id, m) })
+        p.end = msg.end
+        if (!mine) return
+        p.dry = fresh().length > before ? 0 : p.dry + 1
+        if (spinning) return
+        if (!wheel.length || (short && winner < 0)) buildWheel(short)
+        else { status(); topUp() }
+    })
+    webview.on("looked", (raw) => {
+        const msg = JSON.parse(raw)
+        if (msg.what === "fans") {
+            asking.delete("fans" + msg.type)
+            const fans = new Map(msg.items.map((m) => [m.id, m.fans]))
+            ;(data[msg.type] || []).forEach((m) => { if (fans.has(m.id)) m.fans = fans.get(m.id) })
+            if (msg.type !== S.type || spinning || S.mode !== "hidden" || everything()) return
+            if (msg.failed) $("ticker").textContent = "Couldn't check how popular your titles are. Pick the mode again to retry."
+            else buildWheel()
+            return
+        }
+        msg.items.forEach((m) => extra[msg.type].set(m.id, m))
+        if (msg.what === "wheel") {
+            asking.delete(msg.key)
+            if (msg.items.length && !pools[msg.key]) pools[msg.key] = { items: msg.items, end: false, dry: 0 }
+            if (everything() && !spinning && msg.key === Rules.searchKey(S)) buildWheel()
+        } else if (msg.type === S.type && !spinning && msg.items.length) renderPicks()
+    })
     webview.on("list", (raw) => {
         const msg = JSON.parse(raw)
         loading[msg.type] = false
         showLoading()
         if (msg.error) {
+            listDone[msg.type] = true
+            if (msg.type !== S.type || spinning) return
+            if (everything()) return buildWheel() // that doesn't need your list
             // After a failed refresh, the list that was already there stays usable.
-            if (msg.type === S.type && !spinning) $("ticker").textContent = msg.error
+            $("ticker").textContent = msg.error
+            renderPicks()
             return
         }
         data[msg.type] = msg.items
+        listDone[msg.type] = true
         firsts.clear() // something may have been finished since
         if (msg.type === S.type) renderPicks()
         if (msg.type !== S.type || spinning) return
