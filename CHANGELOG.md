@@ -4,6 +4,7 @@
 
 - Pick from **Everything** on AniList, not only your own lists. Works in the tray and without logging in
 - **Hidden gems** mode
+- **Surprise me** is now a mix of decades, genres and formats, so it's no longer so close to **Highly rated**
 - **All** button for your lists
 - Website: use a MyAnimeList file, or no account at all
 

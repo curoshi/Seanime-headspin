@@ -10,7 +10,7 @@ const Rules = (() => {
     const GEM = { ANIME: 20000, MANGA: 10000 } // fewer people than this makes it a hidden gem
     const modes = {
         any: () => true,
-        surprise: (m) => m.score >= 75 && !m.progress,
+        surprise: (m) => m.score >= 65 && !m.progress, // dealt with mix(), which is what makes it different
         // Well liked, but on few people's lists. "fans" is null when that isn't known yet.
         hidden: (m, manga) => m.score >= 75 && m.fans !== null && m.fans < GEM[manga ? "MANGA" : "ANIME"],
         high: (m) => m.score >= 80,
@@ -84,6 +84,25 @@ const Rules = (() => {
             let i = 0
             while (i < left.length - 1 && at >= left[i].w) at -= left[i++].w
             out.push(left.splice(i, 1)[0].m)
+        }
+        return out
+    }
+    // Picks "n" titles that are as different from each other as possible, by decade, format and genre.
+    const mix = (items, n, random) => {
+        const left = items.map((m) => ({ m: m, luck: random() }))
+        const out = [], had = {}
+        const traits = (m) => ["y" + Math.floor((m.year || 0) / 10), "f" + m.format].concat(m.genres)
+        const count = (keys) => keys.reduce((sum, k) => sum + (had[k] || 0), 0) / keys.length
+        while (out.length < n && left.length) {
+            let best = 0, least = Infinity
+            left.forEach((x, i) => {
+                const keys = traits(x.m)
+                const same = count(keys.slice(0, 1)) * 2 + count(keys.slice(1, 2)) + (keys.length > 2 ? count(keys.slice(2)) * 2 : 0) + x.luck
+                if (same < least) { least = same; best = i }
+            })
+            const m = left.splice(best, 1)[0].m
+            traits(m).forEach((k) => { had[k] = (had[k] || 0) + 1 })
+            out.push(m)
         }
         return out
     }
@@ -179,5 +198,5 @@ const Rules = (() => {
         const gone = new Set(used.filter((h) => h.type === S.type).map((h) => h.id))
         return matching(items, S).filter((m) => !gone.has(m.id))
     }
-    return { GEM, LIST_ONLY, genres, formatsFor, setFrom, allLists, toggleAll, searchKey, needFans, HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, pullSizes, favors, weight, draw, mayNeedPrequel, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, scales, showScore, readScore, facts, openLabel, seasons, setSeason, setMode, setType, PRESET_LIMIT, filtersOf, useFilters, sameFilters, matching, pool }
+    return { GEM, LIST_ONLY, genres, formatsFor, setFrom, allLists, toggleAll, searchKey, needFans, HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, pullSizes, favors, weight, draw, mix, mayNeedPrequel, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, scales, showScore, readScore, facts, openLabel, seasons, setSeason, setMode, setType, PRESET_LIMIT, filtersOf, useFilters, sameFilters, matching, pool }
 })()

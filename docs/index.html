@@ -506,7 +506,7 @@ const Rules = (() => {
     const GEM = { ANIME: 20000, MANGA: 10000 } // fewer people than this makes it a hidden gem
     const modes = {
         any: () => true,
-        surprise: (m) => m.score >= 75 && !m.progress,
+        surprise: (m) => m.score >= 65 && !m.progress, // dealt with mix(), which is what makes it different
         // Well liked, but on few people's lists. "fans" is null when that isn't known yet.
         hidden: (m, manga) => m.score >= 75 && m.fans !== null && m.fans < GEM[manga ? "MANGA" : "ANIME"],
         high: (m) => m.score >= 80,
@@ -580,6 +580,25 @@ const Rules = (() => {
             let i = 0
             while (i < left.length - 1 && at >= left[i].w) at -= left[i++].w
             out.push(left.splice(i, 1)[0].m)
+        }
+        return out
+    }
+    // Picks "n" titles that are as different from each other as possible, by decade, format and genre.
+    const mix = (items, n, random) => {
+        const left = items.map((m) => ({ m: m, luck: random() }))
+        const out = [], had = {}
+        const traits = (m) => ["y" + Math.floor((m.year || 0) / 10), "f" + m.format].concat(m.genres)
+        const count = (keys) => keys.reduce((sum, k) => sum + (had[k] || 0), 0) / keys.length
+        while (out.length < n && left.length) {
+            let best = 0, least = Infinity
+            left.forEach((x, i) => {
+                const keys = traits(x.m)
+                const same = count(keys.slice(0, 1)) * 2 + count(keys.slice(1, 2)) + (keys.length > 2 ? count(keys.slice(2)) * 2 : 0) + x.luck
+                if (same < least) { least = same; best = i }
+            })
+            const m = left.splice(best, 1)[0].m
+            traits(m).forEach((k) => { had[k] = (had[k] || 0) + 1 })
+            out.push(m)
         }
         return out
     }
@@ -675,7 +694,7 @@ const Rules = (() => {
         const gone = new Set(used.filter((h) => h.type === S.type).map((h) => h.id))
         return matching(items, S).filter((m) => !gone.has(m.id))
     }
-    return { GEM, LIST_ONLY, genres, formatsFor, setFrom, allLists, toggleAll, searchKey, needFans, HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, pullSizes, favors, weight, draw, mayNeedPrequel, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, scales, showScore, readScore, facts, openLabel, seasons, setSeason, setMode, setType, PRESET_LIMIT, filtersOf, useFilters, sameFilters, matching, pool }
+    return { GEM, LIST_ONLY, genres, formatsFor, setFrom, allLists, toggleAll, searchKey, needFans, HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, pullSizes, favors, weight, draw, mix, mayNeedPrequel, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, scales, showScore, readScore, facts, openLabel, seasons, setSeason, setMode, setType, PRESET_LIMIT, filtersOf, useFilters, sameFilters, matching, pool }
 })()
         const ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 3v7M12 14v7M3 12h7M14 12h7"/></svg>`
         // Seanime only shows pictures whose address ends in an image extension, hence "#.png".
@@ -902,7 +921,7 @@ const Rules = (() => {
             const shorter = (n) => under(manga ? "chapters_lesser" : "episodes_lesser", n)
             let share = 1 // a guess at how much of AniList is left, to know how many pages there may be
             const mode = {
-                surprise: () => { scoreFrom(75); share *= .3 },
+                surprise: () => { scoreFrom(65); share *= .6 },
                 hidden: () => { scoreFrom(75); under("popularity_lesser", Rules.GEM[S.type]); share *= .15 },
                 high: () => { scoreFrom(80); share *= .12 },
                 low: () => { scoreTo(59); share *= .3 },
@@ -940,7 +959,7 @@ const Rules = (() => {
             const key = Rules.searchKey(S)
             if (!searches[key]) {
                 const plan = searchArgs(S)
-                searches[key] = { items: [], ids: {}, seen: {}, args: plan.args, reach: plan.pages, top: 100, end: false, waiting: null, sort: SORTS[Math.floor(Math.random() * SORTS.length)] }
+                searches[key] = { items: [], ids: {}, seen: {}, args: plan.args, reach: plan.pages, top: 100, end: false, waiting: null, sort: S.mode === "surprise" ? "POPULARITY_DESC" : SORTS[Math.floor(Math.random() * SORTS.length)] } // by id, a page is all from the same years
             }
             const st = searches[key]
             if (st.end) return done(null, st)
@@ -1017,7 +1036,7 @@ const Rules = (() => {
             let S = null
             try { S = Rules.restore(JSON.parse(str(msg.data))) } catch (e) { S = Rules.defaults() }
             S.type = type
-            search(S, 50, (e, st) => send("found", { type: type, key: str(msg.key), items: st.items.slice(have), end: st.end, error: e ? problem(e) : "" }))
+            search(S, S.mode === "surprise" ? 90 : 50, (e, st) => send("found", { type: type, key: str(msg.key), items: st.items.slice(have), end: st.end, error: e ? problem(e) : "" }))
         })
         view.channel.on("lookup", (msg) => {
             const type = mediaType(msg.type)
@@ -1176,7 +1195,8 @@ const Rules = (() => {
             }
             gather(settings, mine || [], (e, items) => {
                 if (e) { ctx.toast.error(problem(e)); return }
-                const pool = Rules.pool(items, settings, used())
+                let pool = Rules.pool(items, settings, used())
+                if (settings.mode === "surprise") pool = Rules.mix(pool, 20, Math.random)
                 if (!pool.length && Rules.matching(items, settings).length) {
                     ctx.toast.info("You've landed on everything that matches. Clear your picks to start over.")
                     return
@@ -1779,7 +1799,7 @@ const Rules = (() => {
     const GEM = { ANIME: 20000, MANGA: 10000 } // fewer people than this makes it a hidden gem
     const modes = {
         any: () => true,
-        surprise: (m) => m.score >= 75 && !m.progress,
+        surprise: (m) => m.score >= 65 && !m.progress, // dealt with mix(), which is what makes it different
         // Well liked, but on few people's lists. "fans" is null when that isn't known yet.
         hidden: (m, manga) => m.score >= 75 && m.fans !== null && m.fans < GEM[manga ? "MANGA" : "ANIME"],
         high: (m) => m.score >= 80,
@@ -1853,6 +1873,25 @@ const Rules = (() => {
             let i = 0
             while (i < left.length - 1 && at >= left[i].w) at -= left[i++].w
             out.push(left.splice(i, 1)[0].m)
+        }
+        return out
+    }
+    // Picks "n" titles that are as different from each other as possible, by decade, format and genre.
+    const mix = (items, n, random) => {
+        const left = items.map((m) => ({ m: m, luck: random() }))
+        const out = [], had = {}
+        const traits = (m) => ["y" + Math.floor((m.year || 0) / 10), "f" + m.format].concat(m.genres)
+        const count = (keys) => keys.reduce((sum, k) => sum + (had[k] || 0), 0) / keys.length
+        while (out.length < n && left.length) {
+            let best = 0, least = Infinity
+            left.forEach((x, i) => {
+                const keys = traits(x.m)
+                const same = count(keys.slice(0, 1)) * 2 + count(keys.slice(1, 2)) + (keys.length > 2 ? count(keys.slice(2)) * 2 : 0) + x.luck
+                if (same < least) { least = same; best = i }
+            })
+            const m = left.splice(best, 1)[0].m
+            traits(m).forEach((k) => { had[k] = (had[k] || 0) + 1 })
+            out.push(m)
         }
         return out
     }
@@ -1948,7 +1987,7 @@ const Rules = (() => {
         const gone = new Set(used.filter((h) => h.type === S.type).map((h) => h.id))
         return matching(items, S).filter((m) => !gone.has(m.id))
     }
-    return { GEM, LIST_ONLY, genres, formatsFor, setFrom, allLists, toggleAll, searchKey, needFans, HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, pullSizes, favors, weight, draw, mayNeedPrequel, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, scales, showScore, readScore, facts, openLabel, seasons, setSeason, setMode, setType, PRESET_LIMIT, filtersOf, useFilters, sameFilters, matching, pool }
+    return { GEM, LIST_ONLY, genres, formatsFor, setFrom, allLists, toggleAll, searchKey, needFans, HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, pullSizes, favors, weight, draw, mix, mayNeedPrequel, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, scales, showScore, readScore, facts, openLabel, seasons, setSeason, setMode, setType, PRESET_LIMIT, filtersOf, useFilters, sameFilters, matching, pool }
 })()
 
     const { left, leftMinutes, thisYear, defaults, toggle } = Rules
@@ -1958,7 +1997,7 @@ const Rules = (() => {
 
     const MODES = [
         { id: "any", name: "Anything", hint: () => "Every title that passes your filters." },
-        { id: "surprise", name: "Surprise me", hint: () => "Well-liked titles you haven't started, scored " + sc(75) + " or higher." },
+        { id: "surprise", name: "Surprise me", hint: () => "A mix of decades, genres and formats, scored " + sc(65) + " or higher." },
         { id: "hidden", name: "Hidden gems", hint: () => "Scored " + sc(75) + " or higher, and on few people's lists." },
         { id: "high", name: "Highly rated", hint: () => "Scored " + sc(80) + " or higher." },
         { id: "low", name: "Poorly rated", hint: () => "Scored below " + sc(60) + "." },
@@ -2095,6 +2134,7 @@ const Rules = (() => {
     let odds = { favor: "off" }
     const deal = (items) => {
         odds = { favor: S.favor }
+        if (S.mode === "surprise") return Rules.mix(items, S.wheelSize, random)
         // Every title has the same chance to get on. Favoring here too would count it twice, and
         // the slices wouldn't show the real odds.
         return Rules.draw(items, S.wheelSize, { favor: "off" }, random)

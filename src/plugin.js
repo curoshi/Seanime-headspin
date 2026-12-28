@@ -229,7 +229,7 @@ function init() {
             const shorter = (n) => under(manga ? "chapters_lesser" : "episodes_lesser", n)
             let share = 1 // a guess at how much of AniList is left, to know how many pages there may be
             const mode = {
-                surprise: () => { scoreFrom(75); share *= .3 },
+                surprise: () => { scoreFrom(65); share *= .6 },
                 hidden: () => { scoreFrom(75); under("popularity_lesser", Rules.GEM[S.type]); share *= .15 },
                 high: () => { scoreFrom(80); share *= .12 },
                 low: () => { scoreTo(59); share *= .3 },
@@ -267,7 +267,7 @@ function init() {
             const key = Rules.searchKey(S)
             if (!searches[key]) {
                 const plan = searchArgs(S)
-                searches[key] = { items: [], ids: {}, seen: {}, args: plan.args, reach: plan.pages, top: 100, end: false, waiting: null, sort: SORTS[Math.floor(Math.random() * SORTS.length)] }
+                searches[key] = { items: [], ids: {}, seen: {}, args: plan.args, reach: plan.pages, top: 100, end: false, waiting: null, sort: S.mode === "surprise" ? "POPULARITY_DESC" : SORTS[Math.floor(Math.random() * SORTS.length)] } // by id, a page is all from the same years
             }
             const st = searches[key]
             if (st.end) return done(null, st)
@@ -344,7 +344,7 @@ function init() {
             let S = null
             try { S = Rules.restore(JSON.parse(str(msg.data))) } catch (e) { S = Rules.defaults() }
             S.type = type
-            search(S, 50, (e, st) => send("found", { type: type, key: str(msg.key), items: st.items.slice(have), end: st.end, error: e ? problem(e) : "" }))
+            search(S, S.mode === "surprise" ? 90 : 50, (e, st) => send("found", { type: type, key: str(msg.key), items: st.items.slice(have), end: st.end, error: e ? problem(e) : "" }))
         })
         view.channel.on("lookup", (msg) => {
             const type = mediaType(msg.type)
@@ -503,7 +503,8 @@ function init() {
             }
             gather(settings, mine || [], (e, items) => {
                 if (e) { ctx.toast.error(problem(e)); return }
-                const pool = Rules.pool(items, settings, used())
+                let pool = Rules.pool(items, settings, used())
+                if (settings.mode === "surprise") pool = Rules.mix(pool, 20, Math.random)
                 if (!pool.length && Rules.matching(items, settings).length) {
                     ctx.toast.info("You've landed on everything that matches. Clear your picks to start over.")
                     return

@@ -329,7 +329,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
 
     const MODES = [
         { id: "any", name: "Anything", hint: () => "Every title that passes your filters." },
-        { id: "surprise", name: "Surprise me", hint: () => "Well-liked titles you haven't started, scored " + sc(75) + " or higher." },
+        { id: "surprise", name: "Surprise me", hint: () => "A mix of decades, genres and formats, scored " + sc(65) + " or higher." },
         { id: "hidden", name: "Hidden gems", hint: () => "Scored " + sc(75) + " or higher, and on few people's lists." },
         { id: "high", name: "Highly rated", hint: () => "Scored " + sc(80) + " or higher." },
         { id: "low", name: "Poorly rated", hint: () => "Scored below " + sc(60) + "." },
@@ -466,6 +466,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     let odds = { favor: "off" }
     const deal = (items) => {
         odds = { favor: S.favor }
+        if (S.mode === "surprise") return Rules.mix(items, S.wheelSize, random)
         // Every title has the same chance to get on. Favoring here too would count it twice, and
         // the slices wouldn't show the real odds.
         return Rules.draw(items, S.wheelSize, { favor: "off" }, random)
