@@ -32,7 +32,7 @@ You need Seanime 3.4 or newer, logged in to AniList.
 3. Find Headspin under "Permissions required" and click **Grant**.
 4. Open **Headspin** in the sidebar and spin.
 
-New versions show up under **Check for updates** on the same page.
+New versions show up under **Check for updates** on the same page. Reload Seanime after you update.
 
 <details>
 <summary>Install it by hand instead</summary>
@@ -70,7 +70,7 @@ Scores decide the rarity:
 | **1, 5 or 10 at once** | The first spin is full length and the rest fly by. **Skip** jumps to the end. |
 | **Up to 30 titles** | Put 5, 10, 15, 20 or 30 on the wheel or in the deck. |
 | **No repeats** | A title comes off once you land on it. When they run out, a new wheel is dealt. |
-| **Favor higher rated** | Optional. Better-rated titles get bigger slices, so you can see the odds. |
+| **Favor higher rated** | Optional. Better-rated titles get bigger slices, and the size of a slice is its real chance. On **A little**, a 90 is about 3 times as likely as a 60. On **A lot**, about 8 times. |
 | **Tick sounds** | Off by default. Turn them on with the speaker button. |
 
 **Choosing what's on it**
@@ -133,6 +133,15 @@ Not in the Tenji app, which can't show plugin pages. You can open Seanime in you
 </details>
 
 <details>
+<summary><b>It went blank after an update. What now?</b></summary>
+
+<br>
+
+Reload Seanime. It closes a plugin's page during an update and doesn't open it again. If Headspin is still missing, look under "Permissions required" in **Extensions** and click **Grant**.
+
+</details>
+
+<details>
 <summary><b>Why does it say nothing matches?</b></summary>
 
 <br>
@@ -178,6 +187,8 @@ The code is in `src`:
 - `site.js` and `site.html` turn it into a website that reads a public AniList, built into `docs`
 
 Run `node build.js` to rebuild `spin-wheel.json` and `docs`. You only need Node.
+
+To host the website from your own copy, open **Settings**, then **Pages**, and deploy from the `main` branch and the `/docs` folder. It asks for an AniList username and keeps picks in the browser.
 
 ## Credits
 

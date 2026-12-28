@@ -4,7 +4,7 @@
 
 - Fixed **Favor higher rated** counting twice, so slice sizes now show the real odds
 - **A little** and **A lot** make a bigger difference: a 90 is about 3 or 8 times as likely as a 60
-- A website version that works from an AniList username, no Seanime needed
+- Added the files for a website version, in `docs`, that works from an AniList username without Seanime
 
 ## 1.18
 
