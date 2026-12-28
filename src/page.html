@@ -12,6 +12,9 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+/* Seanime resizes the frame a moment after the page grows. Without this, a scrollbar flashes and shifts everything. */
+html { scrollbar-width: none; }
+html::-webkit-scrollbar { display: none; }
 html, body { background: transparent; }
 body { margin: 0; color: var(--text); font: 14px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
 #app { max-width: 1480px; margin: 0 auto; padding: 28px 28px 56px; }
@@ -33,7 +36,12 @@ header { flex-wrap: wrap; gap: 10px 16px; }
 
 main { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-areas: "center picks" "settings settings"; gap: 32px; align-items: start; }
 #center { grid-area: center; }
-#picksBox { grid-area: picks; }
+/* The panel is as tall as the wheel's side and scrolls inside, so opening a pick never moves the options. */
+#picksBox { grid-area: picks; position: relative; align-self: stretch; }
+#panel { position: absolute; inset: 0; display: flex; flex-direction: column; }
+#picksHead, #pullBar, #pager { flex: none; }
+#scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: -8px -14px; padding: 8px 0 8px 14px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; scrollbar-gutter: stable; }
+#scroll > * { margin-right: 4px; }
 #settings { grid-area: settings; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .stage { position: relative; width: 100%; max-width: 560px; aspect-ratio: 1; margin: 0 auto; }
 canvas { display: block; width: 100%; height: 100%; will-change: transform; }
@@ -47,6 +55,7 @@ canvas { display: block; width: 100%; height: 100%; will-change: transform; }
 #spin.skip:hover { background: #34343d; }
 #spin:disabled { opacity: 1; background: #26262d; color: #9298a3; }
 .under { max-width: 560px; margin: 18px auto 0; text-align: center; }
+.count { min-height: 21px; }
 #ticker { font-size: 17px; font-weight: 600; min-height: 26px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Cards. Each one is laid out from the middle of the table and moved with a transform. */
@@ -61,7 +70,7 @@ canvas { display: block; width: 100%; height: 100%; will-change: transform; }
 .flip { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .55s cubic-bezier(.3,.7,.2,1); }
 .up .flip { transform: rotateY(180deg); }
 .choose .pc:not(.up) { cursor: pointer; }
-.choose .pc:not(:disabled):hover .flip, .choose .pc:focus-visible .flip { transform: translateY(-7%); transition-duration: .18s; }
+.choose .pc:not(:disabled):not(.up):hover .flip, .choose .pc:not(.up):focus-visible .flip, .pc.picked:not(.up) .flip { transform: translateY(-7%); transition-duration: .18s; }
 .back, .front { position: absolute; inset: 0; border-radius: 6cqw; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
 .back { display: grid; place-items: center; background: radial-gradient(circle at 50% 50%, #3a2c86, #17132e 72%); border: max(1px, 1cqw) solid #6d5fd8; box-shadow: 0 2px 8px rgba(0,0,0,.45); }
 .back::before { content: ""; position: absolute; inset: 5cqw; border: max(1px, .7cqw) solid rgba(179,168,255,.35); border-radius: 3.5cqw; }
@@ -84,7 +93,7 @@ canvas { display: block; width: 100%; height: 100%; will-change: transform; }
 #rarities b { color: var(--r); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .pc, .pc * , .pc *::after { animation: none !important; transition: none !important; } }
 
-#sizeRow { justify-content: center; margin-top: 12px; }
+#sizeRow, #flipRow { justify-content: center; margin-top: 12px; }
 .icon { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); }
 .icon:hover { color: var(--text); background: var(--fill); }
 .icon .on, .icon[aria-pressed=true] .off { display: none; }
@@ -95,6 +104,9 @@ canvas { display: block; width: 100%; height: 100%; will-change: transform; }
 #picks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
 .tools .seg button { padding: 2px 11px; }
+.many .pick:not(.open) .row { padding: 4px 14px; }
+.many .pick:not(.open) .thumb, .many .pick:not(.open) .thumb img { height: 40px; }
+#picks.many { gap: 6px; }
 #pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; }
 #pager .btn { padding: 5px 13px; }
 #pageText { min-width: 92px; text-align: center; font-variant-numeric: tabular-nums; }
@@ -139,7 +151,7 @@ canvas { display: block; width: 100%; height: 100%; will-change: transform; }
 @keyframes glow { 0%, 45% { border-color: #b3a8ff; box-shadow: 0 0 0 2px rgba(143,125,255,.75), 0 0 28px rgba(124,92,255,.55); background: #1c1838; } }
 @keyframes pop { from { opacity: 0; transform: scale(2.2); } }
 @media (prefers-reduced-motion: reduce) { .pick, .pick * { animation: none !important; transition: none !important; } }
-.sequel { margin: 0 0 8px; padding: 8px 11px; border: 1px solid rgba(255,198,74,.35); border-radius: 8px; background: rgba(255,198,74,.08); color: #f3dca6; overflow-wrap: anywhere; }
+.sequel { margin: 12px 0 0; padding: 8px 11px; border: 1px solid rgba(255,198,74,.35); border-radius: 8px; background: rgba(255,198,74,.08); color: #f3dca6; overflow-wrap: anywhere; }
 .sequel .link { color: inherit; margin-left: 4px; text-decoration-color: rgba(255,198,74,.5); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
 .btn { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); }
@@ -154,7 +166,6 @@ h2, summary { font-size: 15px; font-weight: 650; }
 #presetCard .tools:not(.head *), #presetNote { margin-top: 12px; }
 .chip.add { border-style: dashed; background: none; color: var(--muted); }
 #nameBox { width: 260px; max-width: 100%; background: var(--fill); border: 1px solid var(--line); border-radius: 8px; padding: 6px 11px; }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .chips.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
 .chips.five { display: grid; grid-template-columns: repeat(auto-fit, minmax(58px, 1fr)); gap: 8px; }
 .fold { display: grid; gap: 18px; margin-top: 14px; }
@@ -192,6 +203,9 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
 @media (max-width: 760px) {
     #app { padding: 16px 20px 40px; }
     main { grid-template-columns: minmax(0, 1fr); grid-template-areas: "center" "picks" "settings"; }
+    #panel { position: static; }
+    #scroll { overflow: visible; margin: 0; padding: 0; }
+    #scroll > * { margin-right: 0; }
     #settings { grid-template-columns: minmax(0, 1fr); gap: 0; }
     #settings > :last-child { grid-column: auto; }
     #presetCard { margin-bottom: 10px; }
@@ -231,26 +245,29 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
                 <div id="ticker">Loading your list…</div>
                 <div class="count muted"><span id="count"></span> <button class="link" id="shuffle" hidden>Shuffle</button> <button class="link" id="putBack" hidden>Put them back</button></div>
                 <div class="tools" id="sizeRow"><span class="muted" id="pullLabel">Spins</span><div class="seg" id="pullSizes" role="group" aria-label="How many titles to spin for"></div><span class="muted" id="sizeLabel">On the wheel</span><div class="seg" id="wheelSizes" role="group" aria-label="How many titles go on the wheel"></div><button class="icon" id="sound" title="Sound"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="on" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="off" d="m16 9 6 6M22 9l-6 6"/></svg></button></div>
+                <div class="tools" id="flipRow" hidden><span class="muted">Flip</span><div class="seg" id="flips" role="group" aria-label="Who turns the cards over"><button data-flip="self">Myself</button><button data-flip="auto">For me</button></div></div>
                 <div id="rarities" class="muted" hidden></div>
             </div>
         </div>
-        <div id="picksBox">
+        <div id="picksBox"><div id="panel">
             <div class="head" id="picksHead"><h2>Your picks</h2><div class="tools" id="tools">
                 <span class="tools" id="perPage" hidden><span class="muted">Per page</span>
                 <span class="seg" id="sizes" role="group" aria-label="Picks per page"><button data-size="5">5</button><button data-size="10">10</button></span></span>
                 <button class="link" id="pastToggle" hidden>Past lists</button>
                 <button class="link" id="clear" title="Starts a new list and puts everything back on the wheel. This list is kept under Past lists." hidden>Clear</button>
             </div></div>
+            <div id="scroll">
             <div id="past" hidden></div>
             <div id="picks" aria-live="polite"></div>
             <div id="nopicks" class="muted">Nothing picked yet. Press Spin and your picks will line up here.</div>
+            </div>
             <div id="pullBar" class="tools" hidden><span id="pullText"></span><button class="link" id="wholeList">See the whole list</button></div>
             <div id="pager" hidden>
                 <button class="btn" id="firstPage">First</button><button class="btn" id="prevPage">Previous</button>
                 <span class="muted" id="pageText" aria-live="polite"></span>
                 <button class="btn" id="nextPage">Next</button><button class="btn" id="lastPage">Latest</button>
             </div>
-        </div>
+        </div></div>
         <div id="settings">
             <section class="card" id="presetCard">
                 <div class="head"><h2>Presets</h2><span class="tools"><button class="link" id="undo" hidden>Undo</button><button class="link" id="reset">Reset all options</button></span></div>
@@ -262,15 +279,13 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             <div>
             <section class="card"><div class="head"><h2>Lists</h2><span class="muted">Select multiple</span></div><div class="chips grid" id="lists"></div></section>
             <section class="card" id="seasonBox"><h2>Season</h2><div class="chips five" id="seasons"></div></section>
+            <section class="card" id="yearBox"><h2>Year range</h2><div class="range"><input type="number" id="yearMin" aria-label="Earliest year" placeholder="Any"><span class="muted">to</span><input type="number" id="yearMax" aria-label="Latest year" placeholder="Any"></div></section>
             </div>
             <div>
             <section class="card"><div class="head"><h2>Mode</h2><span class="muted" id="modehint"></span></div><div class="chips grid" id="modes"></div></section>
             </div>
             <div>
-            <div class="pair">
-                <section class="card"><h2>Score range</h2><div class="range"><input type="number" id="scoreMin" aria-label="Lowest score" placeholder="0"><span class="muted">to</span><input type="number" id="scoreMax" aria-label="Highest score" placeholder="100"></div></section>
-                <section class="card"><h2>Year range</h2><div class="range"><input type="number" id="yearMin" aria-label="Earliest year" placeholder="Any"><span class="muted">to</span><input type="number" id="yearMax" aria-label="Latest year" placeholder="Any"></div></section>
-            </div>
+            <section class="card"><div class="head"><h2>Score range</h2><span class="tools"><span class="muted">Out of</span><span class="seg" id="scales" role="group" aria-label="How scores are shown"></span></span></div><div class="range"><input type="number" id="scoreMin" aria-label="Lowest score" placeholder="0"><span class="muted">to</span><input type="number" id="scoreMax" aria-label="Highest score" placeholder="100"></div></section>
             <section class="card"><div class="head"><h2>Favor higher rated</h2><span class="muted" id="favorHint"></span></div><div class="chips five" id="favors"></div></section>
             <details class="card" id="genreBox"><summary><span>Genres<span class="muted" id="genreSummary"></span><span class="muted" id="genreHint">Click a genre once to require it, twice to exclude it.</span></span></summary>
                 <div class="fold"><div class="chips" id="genres"></div></div>
@@ -301,18 +316,19 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
 
     const MODES = [
         { id: "any", name: "Anything", hint: () => "Every title that passes your filters." },
-        { id: "surprise", name: "Surprise me", hint: () => "Well-liked titles you haven't started, scored 75 or higher." },
-        { id: "high", name: "Highly rated", hint: () => "Scored 80 or higher." },
-        { id: "low", name: "Poorly rated", hint: () => "Scored below 60." },
+        { id: "surprise", name: "Surprise me", hint: () => "Well-liked titles you haven't started, scored " + sc(75) + " or higher." },
+        { id: "high", name: "Highly rated", hint: () => "Scored " + sc(80) + " or higher." },
+        { id: "low", name: "Poorly rated", hint: () => "Scored below " + sc(60) + "." },
         { id: "quick", name: () => isManga() ? "Quick read" : "Quick watch", hint: () => isManga() ? "15 chapters or fewer left." : "Two and a half hours or less left." },
         { id: "weekend", name: () => isManga() ? "Weekend read" : "Weekend watch", hint: () => isManga() ? "16 to 80 chapters left." : "Between 2.5 and 12 hours left." },
         { id: "long", name: "Long journey", hint: () => isManga() ? "More than 80 chapters left." : "More than 12 hours left." },
         { id: "almost", name: "Almost finished", hint: () => "Started, with a quarter or less to go." },
         { id: "new", name: "Newest", hint: () => "Released in " + (thisYear() - 1) + " or later." },
-        { id: "90s", name: "90s classics", hint: () => "From 1990 to 1999, scored 70 or higher." },
-        { id: "00s", name: "2000s classics", hint: () => "From 2000 to 2009, scored 70 or higher." },
+        { id: "90s", name: "90s classics", hint: () => "From 1990 to 1999, scored " + sc(70) + " or higher." },
+        { id: "00s", name: "2000s classics", hint: () => "From 2000 to 2009, scored " + sc(70) + " or higher." },
         { id: "dusty", name: "Gathering dust", hint: () => "On your list for over a year." },
     ]
+    const sc = (n) => Rules.showScore(n, S.scoreAs) // a score the way it was chosen to be shown
     const label = (x) => (typeof x === "function" ? x() : x)
 
     const NUMBERS = ["scoreMin", "scoreMax", "yearMin", "yearMax", "lenMin", "lenMax"]
@@ -398,12 +414,12 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         const waiting = fresh().length
         const left = slicesLeft()
         const all = loaded && !waiting && Rules.matching(data[S.type], S).length > 0 // everything has been landed on
-        const button = spinning ? "Skip" : left || stale || !waiting ? say("Spin", "Draw") : say("New wheel", "New deck")
+        const button = spinning ? (!picking ? "Skip" : table.length > 1 && pull ? "Flip all" : "Pick for me") : left || stale || !waiting ? say("Spin", "Draw") : say("New wheel", "New deck")
         $("spin").disabled = !spinning && !waiting
         $("spin").textContent = button
         $("spin").classList.toggle("skip", spinning)
         $("spin").classList.toggle("long", button === "New wheel")
-        document.querySelectorAll("#types button, #styles button").forEach((b) => { b.disabled = spinning })
+        document.querySelectorAll("#types button, #styles button, #flips button").forEach((b) => { b.disabled = spinning })
         $("shuffle").hidden = waiting <= left || !left
         $("shuffle").disabled = spinning
         $("clear").disabled = $("pastToggle").disabled = spinning
@@ -626,13 +642,15 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     let table = []          // cards on the table
     let shape = "deck"      // how they are arranged: deck, fan, grid or one
     let chosen = 0
-    let choose = null       // set while waiting for a card to be clicked
+    let picking = false     // cards can be clicked to turn them over
+    let clicks = []         // cards that were clicked and are waiting their turn
+    let choose = null       // set while waiting for a click
     let wake = null         // ends the current wait early
 
     // Waits, unless Skip is pressed.
     const hold = (ms) => new Promise((done) => {
         if (skip || calm()) return done()
-        const end = () => { clearTimeout(timer); wake = null; done() }
+        const end = () => { clearTimeout(timer); if (wake === end) wake = null; done() }
         const timer = setTimeout(end, ms)
         wake = end
     })
@@ -644,9 +662,15 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         back.innerHTML = BACK
         inner.append(back)
         node.append(inner)
-        const card = { node: node, m: null }
+        const card = { node: node, m: null, taken: false }
         node.onclick = () => {
-            if (choose) return choose(table.indexOf(card))
+            if (picking && !card.taken) { // clicks line up, so clicking quickly works
+                card.taken = true
+                node.classList.add("picked")
+                clicks.push(table.indexOf(card))
+                if (choose) choose()
+                return
+            }
             if (!card.m || !card.node.classList.contains("up")) return
             if ([...$("picks").children].some((c) => Number(c.dataset.id) === card.m.id)) select(card.m.id)
         }
@@ -750,19 +774,32 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         arrange("fan", skip)
         await hold(300)
         if (skip) return
-        $("ticker").textContent = "Pick a card"
-        $("table").classList.add("choose")
+        if (S.flip === "auto") await hold(400)
+    }
+    // Lets the face-down cards be clicked, until everything is turned over.
+    function letPick(on) {
+        picking = on
+        clicks = []
+        $("table").classList.toggle("choose", on)
         table.forEach((c, i) => {
-            c.node.disabled = false
-            c.node.setAttribute("aria-label", "Card " + (i + 1) + " of " + n)
+            if (c.m) return
+            c.node.disabled = !on
+            c.node.setAttribute("aria-label", on ? "Card " + (i + 1) + " of " + table.length : "Face-down card")
         })
-        await new Promise((done) => {
-            choose = (i) => { chosen = i; done() }
-            wake = () => { chosen = Math.floor(random() * n); done() } // Skip picks one for you
-        })
-        choose = wake = null
-        $("table").classList.remove("choose")
-        table.forEach((c) => { c.node.disabled = true })
+        status()
+    }
+    // The next card to turn over: the one that was clicked, or any when it's done for you.
+    async function nextCard(i, total) {
+        if (picking && !clicks.length && !skip) {
+            $("ticker").textContent = total === 1 ? "Pick a card" : i ? total - i + " left to flip" : "Flip a card"
+            await new Promise((done) => { choose = done })
+            choose = null
+        }
+        if (clicks.length) return clicks.shift()
+        const down = table.map((c, k) => k).filter((k) => !table[k].taken)
+        const at = total > 1 ? down[0] : down[Math.floor(random() * down.length)]
+        table[at].taken = true
+        return at
     }
     // Puts a title on a card. It isn't visible until the card is turned over.
     function print(card, m) {
@@ -782,8 +819,8 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         card.node.disabled = false
         card.node.setAttribute("aria-label", rarity(card.m).name + ": " + card.m.title)
     }
-    async function flip(i, m, total) {
-        const card = table[total > 1 ? i : chosen]
+    async function flip(at, m, total) {
+        const card = table[at]
         const img = print(card, m)
         if (img) await Promise.race([img.decode().catch(() => {}), hold(600)]) // so it doesn't turn over blank
         if (total === 1) {
@@ -799,12 +836,12 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         turnOver(card)
         await hold(300) // the name shouldn't show before the card does
         $("ticker").textContent = m.title
-        await hold(total > 1 ? 120 : 300)
+        await hold(total > 1 ? (picking ? 60 : 120) : 300)
     }
     // After Skip, turns over whatever is still face down, all together.
-    async function flipRest(run) {
+    async function flipRest(run, places) {
         arrange(run.length > 1 ? "grid" : "one", false)
-        const rest = run.map((m, i) => ({ m: m, card: table[run.length > 1 ? i : chosen] })).filter((x) => !x.card.node.classList.contains("up"))
+        const rest = run.map((m, i) => ({ m: m, card: table[places[i]] })).filter((x) => !x.card.node.classList.contains("up"))
         rest.forEach((x) => { if (!x.card.m) print(x.card, x.m) })
         if (rest.length) $("table").getBoundingClientRect()
         rest.forEach((x) => turnOver(x.card))
@@ -815,18 +852,23 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         const on = cardsOn()
         document.querySelectorAll("#styles button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.style === S.style)))
         $("stage").classList.toggle("cards", on)
-        $("table").hidden = $("rarities").hidden = !on
+        $("table").hidden = $("rarities").hidden = $("flipRow").hidden = !on
+        showFlip()
         $("pullLabel").textContent = say("Spins", "Draws")
         $("sizeLabel").textContent = say("On the wheel", "In the deck")
         $("pullSizes").setAttribute("aria-label", "How many titles to " + say("spin for", "draw"))
         $("wheelSizes").setAttribute("aria-label", "How many titles go " + say("on the wheel", "in the deck"))
         $("clear").title = "Starts a new list and puts everything back " + say("on the wheel", "in the deck") + ". This list is kept under Past lists."
     }
-    $("rarities").replaceChildren(...RARITIES.map((x) => {
+    const renderRarities = () => $("rarities").replaceChildren(...RARITIES.map((x) => {
         const item = el("span", x.id === "common" ? "" : x.id)
-        item.append(el("b", "", x.name), x.from ? " " + x.from + "+" : "")
+        item.append(el("b", "", x.name), x.from ? " " + sc(x.from) + "+" : "")
         return item
     }))
+    const showFlip = () => document.querySelectorAll("#flips button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.flip === S.flip)))
+    document.querySelectorAll("#flips button").forEach((b) => {
+        b.onclick = () => { S.flip = b.dataset.flip; remember(); showFlip() }
+    })
     document.querySelectorAll("#styles button").forEach((b) => {
         b.onclick = () => {
             if (spinning || S.style === b.dataset.style) return
@@ -899,11 +941,17 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         if (pull) { selected = null; renderPicks() }
         let batch = []
         const cards = cardsOn()
+        const places = [] // which card each title ends up on
         if (cards) {
             status()
             await layOut(total)
+            if (S.flip === "self" && !skip) letPick(true)
         }
         for (let i = 0; i < total; i++) {
+            if (cards) {
+                places[i] = chosen = await nextCard(i, total)
+                if (total === 1 && picking) letPick(false)
+            }
             if (drops) dropping = winner
             dropT = 0
             winner = -1
@@ -920,7 +968,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             if (cards) {
                 if (!jump) {
                     status()
-                    await flip(i, wheel[index], total)
+                    await flip(places[i], wheel[index], total)
                 }
             } else if (!jump) {
                 status()
@@ -934,14 +982,15 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             run.push(wheel[winner])
             batch.push(wheel[winner])
             const last = i === total - 1
-            if (last && cards) await flipRest(run)
+            if (last && cards) await flipRest(run, places)
             if (last) spinning = false
+            if (last && picking) letPick(false)
             if (last || !skip) {
                 draw()
                 land(batch, run, last)
                 batch = []
             }
-            if (!last && !skip) await (cards ? hold(rarity(run[i]).id === "legendary" ? 650 : 160) : pause(120))
+            if (!last && !skip && !picking) await (cards ? hold(rarity(run[i]).id === "legendary" ? 650 : 160) : pause(120))
         }
     }
 
@@ -996,7 +1045,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         const thumb = el("div", "thumb")
         if (h.cover) thumb.append(picture(h.cover))
         name.append(el("h3", "", h.title))
-        if (m) name.append(el("div", "facts", Rules.facts(m, isManga())))
+        if (m) name.append(el("div", "facts", Rules.facts(m, isManga(), S.scoreAs)))
         row.append(el("div", "num", String(number)), thumb, name)
         row.onclick = () => select(selected === h.id ? null : h.id)
 
@@ -1042,7 +1091,19 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         const box = el("p", "sequel", "This is a sequel. " + (first.started ? "You haven't finished " : "Start with ")), open = el("button", "link", "Open it")
         open.onclick = () => webview.send("open", { id: first.id, type: type })
         box.append(el("b", "", first.title), ". ", open)
-        card.querySelector(".info").prepend(box)
+        card.querySelector(".info").append(box) // last, so nothing moves when it appears
+    }
+    // Scrolls the panel, not the page, so the opened pick can be seen once it has unfolded.
+    let settleTimer = 0
+    function keepInView() {
+        clearTimeout(settleTimer)
+        settleTimer = setTimeout(() => {
+            const box = $("scroll"), card = $("picks").querySelector(".pick.open") || (pull && spinning ? $("picks").lastChild : null)
+            if (!card || box.scrollHeight <= box.clientHeight + 1) return
+            const a = card.getBoundingClientRect(), b = box.getBoundingClientRect()
+            const by = a.height > b.height || a.top < b.top + 8 ? a.top - b.top - 8 : Math.max(0, a.bottom - b.bottom + 8)
+            if (Math.abs(by) > 1) box.scrollBy({ top: by, behavior: calm() ? "auto" : "smooth" })
+        }, calm() ? 0 : 380)
     }
     // One pick is opened up at a time; the rest stay small.
     function select(id) {
@@ -1053,6 +1114,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             c.classList.toggle("open", on)
             c.querySelector(".row").setAttribute("aria-expanded", String(on))
         })
+        keepInView()
     }
     const myPicks = () => history.filter((h) => h.type === S.type).reverse() // first pick first, newest last
     // Shows one page of picks, or everything from a multi-spin. "added" is how many just landed.
@@ -1075,6 +1137,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             const t = b.previousElementSibling
             if (t.scrollHeight <= t.clientHeight + 1) b.remove()
         })
+        box.classList.toggle("many", list.length > 6)
         $("nopicks").hidden = list.length > 0
         $("nopicks").textContent = pull && spinning ? say("Spinning for ", "Drawing ") + Math.min(S.pulls, fresh().length) + "\u2026" : "Nothing picked yet. Press " + say("Spin", "Draw") + " and your picks will line up here."
         $("pullBar").hidden = !pull || spinning || !list.length
@@ -1127,22 +1190,26 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     }
 
     // ---- Controls ----
+    // The buttons that are already there are kept, so focus and hover don't jump.
     function chips(box, options, onClick) {
-        $(box).replaceChildren(...options.map((o) => {
-            const b = document.createElement("button")
+        const old = [...$(box).children]
+        const same = old.length === options.length && old.every((b, i) => b.dataset.key === String(options[i].key))
+        const all = options.map((o, i) => {
+            const b = same ? old[i] : document.createElement("button")
             b.className = "chip" + (o.cls ? " " + o.cls : "")
-            b.textContent = o.text
+            if (b.textContent !== o.text) b.textContent = o.text
             if (o.on !== undefined) b.setAttribute("aria-pressed", String(o.on))
             if (o.aria) b.setAttribute("aria-label", o.aria)
             b.dataset.key = o.key
             b.onclick = () => {
                 onClick(o.key)
                 changed()
-                const again = [...$(box).children].find((n) => n.dataset.key === o.key)
+                const again = [...$(box).children].find((n) => n.dataset.key === String(o.key))
                 if (again) again.focus({ preventScroll: true })
             }
             return b
-        }))
+        })
+        if (!same) $(box).replaceChildren(...all)
     }
 
     function renderControls() {
@@ -1154,7 +1221,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         $("seasonBox").hidden = isManga()
         chips("seasons", Rules.seasons.map((x) => ({ key: x[0], text: x[1], on: S.season === x[0] })), (k) => Rules.setSeason(S, k))
         chips("favors", Rules.favors.map((f) => ({ key: f[0], text: f[1], on: S.favor === f[0] })), (k) => { S.favor = k })
-        $("favorHint").textContent = S.favor === "off" ? "Everything is equally likely." : S.favor === "some" ? "A 90 is twice as likely as a 60." : "A 90 is four times as likely as a 60."
+        $("favorHint").textContent = S.favor === "off" ? "Everything is equally likely." : S.favor === "some" ? sc(90) + " is twice as likely as " + sc(60) + "." : sc(90) + " is four times as likely as " + sc(60) + "."
         const formats = Object.keys(FORMATS).filter((f) => S.formats.includes(f) || items.some((m) => m.format === f))
         chips("formats", formats.map((f) => ({ key: f, text: FORMATS[f], on: S.formats.includes(f) })), (k) => { S.formats = toggle(S.formats, k) })
         const genres = [...new Set(items.filter((m) => S.adult || !m.adult).flatMap((m) => m.genres).concat(S.need, S.ban))].sort()
@@ -1166,7 +1233,9 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         })
         $("genreSummary").textContent = Rules.genreSummary(S)
         $("lengthLabel").textContent = isManga() ? "Chapters" : "Episodes"
-        NUMBERS.forEach((k) => { if (document.activeElement !== $(k)) $(k).value = S[k] === null ? "" : S[k] })
+        NUMBERS.forEach((k) => { if (document.activeElement !== $(k)) $(k).value = S[k] === null ? "" : k.startsWith("score") ? sc(S[k]) : S[k] })
+        $("scoreMax").placeholder = String(S.scoreAs)
+        $("scoreMin").step = $("scoreMax").step = S.scoreAs === 100 ? "1" : S.scoreAs === 10 ? "0.5" : "0.25"
         CHECKS.forEach((k) => { $(k).checked = S[k] })
         const base = defaults()
         const active = S.formats.length + ["lenMin", "lenMax"].filter((k) => S[k] !== null).length + CHECKS.filter((k) => S[k] !== base[k]).length
@@ -1185,6 +1254,14 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     }
     const showWheelSize = sizeButtons("wheelSizes", Rules.wheelSizes, "wheelSize", () => changed())
     const showPulls = sizeButtons("pullSizes", Rules.pullSizes, "pulls", () => { remember(); renderSizes(); status() })
+    const showScales = sizeButtons("scales", Rules.scales, "scoreAs", () => { remember(); renderScores() })
+    // Everything that mentions a score.
+    function renderScores() {
+        showScales()
+        renderControls()
+        renderRarities()
+        renderPicks()
+    }
     function renderSizes() {
         showWheelSize()
         showPulls()
@@ -1328,9 +1405,10 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     NUMBERS.forEach((k) => {
         $(k).oninput = () => {
             const v = $(k).value.trim()
-            S[k] = v === "" || isNaN(Number(v)) ? null : Number(v)
+            S[k] = v === "" || isNaN(Number(v)) ? null : k.startsWith("score") ? Rules.readScore(Number(v), S.scoreAs) : Number(v)
             changed()
         }
+        $(k).onblur = renderControls // tidies up what was typed
     })
     $("checks").replaceChildren(...Rules.checks.map(([key, text]) => {
         const row = document.createElement("label"), box = document.createElement("input")
@@ -1341,7 +1419,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     CHECKS.forEach((k) => { $(k).onchange = () => { S[k] = $(k).checked; changed() } })
     $("spin").onclick = () => {
         if (!spinning) { wakeSound(); spin() }
-        else if (performance.now() - spunAt > 400) { skip = true; if (wake) wake() } // a double click on Spin shouldn't skip
+        else if (performance.now() - spunAt > 400) { skip = true; if (wake) wake(); if (choose) choose() } // a double click on Spin shouldn't skip
     }
     $("shuffle").onclick = () => { if (!spinning) buildWheel(true) }
     $("refresh").onclick = () => { if (!spinning) request(true) }
@@ -1353,7 +1431,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         preset = null
         changed(before)
     }
-    const goTo = (n) => { pull = null; page = n; renderPicks() }
+    const goTo = (n) => { pull = null; page = n; $("scroll").scrollTop = 0; renderPicks() }
     $("firstPage").onclick = () => goTo(0)
     $("prevPage").onclick = () => goTo(page - 1)
     $("nextPage").onclick = () => goTo(page + 1)
@@ -1384,6 +1462,8 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         S = Rules.restore(msg.settings)
         renderControls()
         renderSizes()
+        showScales()
+        renderRarities()
         showStyle()
         renderPresets()
         showLatest()
@@ -1393,10 +1473,26 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     webview.on("tray", (raw) => {
         if (!started) return
         const type = S.type
+        const scale = S.scoreAs
         S = Rules.restore(JSON.parse(raw))
         Rules.setType(S, type) // stay on the tab that is open
+        if (S.scoreAs !== scale) renderScores()
         if (data[S.type]) changed()
     })
+    // Takes titles off the wheel that were picked in the tray while this page was open.
+    function dropUsed() {
+        if (spinning || !S.avoidRecent || !data[S.type]) return
+        const ok = new Set(fresh().map((m) => m.id))
+        const kept = wheel.filter((m, i) => i === winner || ok.has(m.id))
+        if (kept.length === wheel.length) return
+        const landed = wheel[winner]
+        wheel = kept
+        winner = landed ? kept.indexOf(landed) : -1
+        rot = landed ? -layout()[winner].mid : 0
+        saveWheel()
+        draw()
+        if (shape === "deck") showDeck()
+    }
     // Picks were cleared, removed or swapped, here or from the tray.
     webview.on("lists", (raw) => {
         const msg = JSON.parse(raw)
@@ -1411,6 +1507,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         } else {
             renderPicks()
             if (myPicks().some((h) => h.id === had)) select(had)
+            dropUsed()
             status()
         }
     })

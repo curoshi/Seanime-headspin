@@ -37,7 +37,11 @@ const Rules = (() => {
         const h = Math.floor(min / 60), rest = min % 60
         return h ? h + "h" + (rest ? " " + rest + "m" : "") : rest + "m"
     }
-    const facts = (m, manga) => {
+    // Scores are always kept as 0 to 100. "as" is only how they are shown and typed: out of 100, 10 or 5.
+    const scales = [100, 10, 5]
+    const showScore = (n, as) => String(Math.round(n * as) / 100)
+    const readScore = (v, as) => Math.min(100, Math.max(0, Math.round(v * 10000 / as) / 100))
+    const facts = (m, manga, as) => {
         const season = seasons.find((x) => x[0] === m.season)
         const started = m.progress > 0 && m.list !== "COMPLETED"
         const time = leftMinutes(m)
@@ -46,7 +50,7 @@ const Rules = (() => {
             season && m.year ? season[1] + " " + m.year : m.year,
             m.total ? m.total + (manga ? " chapter" : " episode") + (m.total === 1 ? "" : "s") : "",
             time ? duration(time) + (started ? " left" : "") : "",
-            m.score ? "Score " + m.score : "",
+            m.score ? "Score " + showScore(m.score, as) + (as === 100 ? "" : "/" + as) : "",
         ].filter(Boolean).join(" \u00b7 ")
     }
     const openLabel = (m, manga) => {
@@ -82,7 +86,7 @@ const Rules = (() => {
     const defaults = () => ({
         type: "ANIME", mode: "any", season: "ANY", favor: "off", lists: ["PLANNING"], formats: [], need: [], ban: [],
         scoreMin: null, scoreMax: null, yearMin: null, yearMax: null, lenMin: null, lenMax: null,
-        perPage: 5, wheelSize: 20, pulls: 1, sound: false, style: "wheel", avoidRecent: true, finishedOnly: false, unreleased: false, adult: false,
+        perPage: 5, wheelSize: 20, pulls: 1, sound: false, style: "wheel", flip: "self", scoreAs: 100, avoidRecent: true, finishedOnly: false, unreleased: false, adult: false,
     })
     // Fill in saved settings, ignoring anything of the wrong shape.
     const restore = (saved) => {
@@ -95,6 +99,8 @@ const Rules = (() => {
         S.perPage = S.perPage === 10 ? 10 : 5
         if (!wheelSizes.includes(S.wheelSize)) S.wheelSize = 20
         if (!favors.some((f) => f[0] === S.favor)) S.favor = "off"
+        if (S.flip !== "auto") S.flip = "self"
+        if (!scales.includes(S.scoreAs)) S.scoreAs = 100
         if (S.style !== "cards") S.style = "wheel"
         if (!pullSizes.includes(S.pulls)) S.pulls = 1
         return S
@@ -149,5 +155,5 @@ const Rules = (() => {
         const gone = new Set(used.filter((h) => h.type === S.type).map((h) => h.id))
         return matching(items, S).filter((m) => !gone.has(m.id))
     }
-    return { HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, pullSizes, favors, weight, draw, mayNeedPrequel, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, facts, openLabel, seasons, setSeason, setMode, setType, PRESET_LIMIT, filtersOf, useFilters, sameFilters, matching, pool }
+    return { HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, pullSizes, favors, weight, draw, mayNeedPrequel, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, scales, showScore, readScore, facts, openLabel, seasons, setSeason, setMode, setType, PRESET_LIMIT, filtersOf, useFilters, sameFilters, matching, pool }
 })()
