@@ -1,53 +1,107 @@
 # What's new
 
-## 1.20
+After updating in Seanime, reload Seanime. The website updates by itself.
 
-- Pick from **Everything** on AniList, not only your own lists. Works in the tray and without logging in
-- **Hidden gems** mode
-- **Surprise me** is now a mix of decades, genres and formats, so it's no longer so close to **Highly rated**
-- **All** button for your lists
+## December 28, 2026
+
+### 1.20.1
+
+- **Surprise me** is now a mix of decades, genres and formats. It used to be nearly the same as **Highly rated** when picking from everything
+
+### 1.20
+
+- Pick from **Everything** on AniList, not only your own lists. Works on the page and in the tray
+- New mode: **Hidden gems**
+- **All** button to select every list at once
 - Website: use a MyAnimeList file, or no account at all
 
-## 1.19
+## December 27, 2026
 
-- Fixed **Favor higher rated** counting twice, so slice sizes now show the real odds
-- **A little** and **A lot** make a bigger difference: a 90 is about 3 or 8 times as likely as a 60
-- Added the files for a website version, in `docs`, that works from an AniList username without Seanime
+### 1.19
 
-## 1.18
+- **New: a website version**, for phones and computers without Seanime. Works from an AniList username
+- **Favor higher rated** has a bigger effect: a 90 is about 3 or 8 times as likely as a 60, up from 2 or 4
+- Fixed higher scores being counted twice, so slice sizes now show the real odds
+
+### 1.18.2
+
+- Fixed the page getting stuck if its saved data is damaged
+- Covers that fail to load no longer show a broken picture icon
+
+### 1.18
 
 - Flip the cards yourself, in any order, or set **Flip** to **For me**
 - Show scores out of 100, 10 or 5
 - Tray: a count of what's left to pick from, **Just pick one**, **Reset**, **Remove** and sequel notes
 - Fixed the page shifting when you open a pick or click an option
 - Fixed **Skip** sometimes being ignored while a card was turning over
-- Fixed the page getting stuck if its saved data is damaged
-- Covers that fail to load no longer show a broken picture icon
 
-## 1.17
+### 1.17
 
 - Sequel check: a note when there's an earlier season you haven't finished
 
-## 1.16
+### 1.16
 
-- Cards, with rarities
+- **New: cards.** Draw from a deck instead of spinning, with rarities based on score
 
-## 1.15
+### 1.15
 
-- Tick sounds
+- Tick sounds, off until you turn them on
+- Fixed slices moving if you changed the odds during a spin (1.15.1)
 
-## 1.14
+### 1.14
 
-- Favor higher rated titles
+- **Favor higher rated**, to make better scored titles more likely
 
-## 1.13
+### 1.13
 
-- Presets, and **Undo** after a reset
+- Presets, to save your options and bring them back
+- **Undo** after resetting your options
 
-## 1.12
+### 1.12
 
 - Spin for 1, 5 or 10 at once
 
-## 1.11
+### 1.11
 
-- No repeats, and past lists you can swap back to
+- No repeats: a title comes off the wheel once you land on it
+- **Clear** puts everything back and keeps your picks under **Past lists**, so you can swap back to them
+
+### 1.10.1
+
+- Fixed **Clear** wiping both anime and manga picks
+- Fixed options being lost if you left the page right after changing them
+
+### 1.10
+
+- Choose how many titles go on the wheel: 5, 10, 15, 20 or 30
+- The wheel now deals itself in, slice by slice
+- Fixed options changed during a spin being lost
+- Fixed your list disappearing when a refresh failed
+- Fixed **Refresh list** staying disabled after switching between anime and manga
+- Fixed picks cleared from the tray still showing on an open page
+- **Newest** follows the new year without a restart
+
+### 1.9
+
+- Pages for your picks, with 5 or 10 on each
+- New picks are highlighted
+
+### 1.8
+
+- **Skip** button for the spin
+- Picks are numbered in order, with new ones added below and older ones minimized
+
+### 1.7
+
+- Options are spread out on the page instead of stacked in one column
+
+### 1.6
+
+The first version on GitHub.
+
+- A wheel made of cover art from your AniList lists, for anime and manga
+- 12 modes, and filters for list, season, score, year, genre, format and length
+- Tray menu that opens something random, with its own options and your recent picks
+- Picks you've already started say which episode to continue on
+- Option to hide the sidebar button
