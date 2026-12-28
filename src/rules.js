@@ -92,8 +92,12 @@ const Rules = (() => {
     const restore = (saved) => {
         const S = defaults()
         Object.keys(S).forEach((k) => {
-            if (saved && saved[k] !== undefined && Array.isArray(saved[k]) === Array.isArray(S[k])) S[k] = saved[k]
+            const v = saved ? saved[k] : undefined
+            const fits = S[k] === null ? v === null || (typeof v === "number" && isFinite(v)) // score, year and length limits
+                : typeof v === typeof S[k] && v !== null && Array.isArray(v) === Array.isArray(S[k])
+            if (fits) S[k] = v
         })
+        if (S.type !== "MANGA") S.type = "ANIME"
         if (!modes[S.mode]) S.mode = "any"
         setSeason(S, S.season)
         S.perPage = S.perPage === 10 ? 10 : 5

@@ -7,6 +7,8 @@
 - Tray: a count of what's left to pick from, **Just pick one**, **Reset**, **Remove** and sequel notes
 - Fixed the page shifting when you open a pick or click an option
 - Fixed **Skip** sometimes being ignored while a card was turning over
+- Fixed the page getting stuck if its saved data is damaged
+- Covers that fail to load no longer show a broken picture icon
 
 ## 1.17
 

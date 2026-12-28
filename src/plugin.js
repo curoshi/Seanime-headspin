@@ -33,7 +33,9 @@ function init() {
         function load(key, fallback) {
             try {
                 const raw = $storage.get(key)
-                return raw ? JSON.parse(str(raw)) : fallback
+                const value = raw ? JSON.parse(str(raw)) : fallback
+                if (value === null || value === undefined || (fallback !== null && (typeof value !== typeof fallback || Array.isArray(value) !== Array.isArray(fallback)))) return fallback // damaged
+                return value
             } catch (e) {
                 return fallback
             }
