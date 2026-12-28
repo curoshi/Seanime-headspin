@@ -18,13 +18,15 @@ const Rules = (() => {
         quick: (m, manga) => { const n = manga ? left(m) : leftMinutes(m); return n > 0 && n <= (manga ? 15 : 150) },
         weekend: (m, manga) => manga ? left(m) > 15 && left(m) <= 80 : leftMinutes(m) > 150 && leftMinutes(m) <= 720,
         long: (m, manga) => manga ? left(m) > 80 : leftMinutes(m) > 720,
-        almost: (m) => m.progress > 0 && left(m) > 0 && m.list !== "COMPLETED" && m.list !== "REPEATING" && left(m) <= Math.max(3, m.total * .25),
+        // The show itself is almost over: still airing, with 6 or more episodes out and at least half its run.
+        almost: (m, manga) => !manga && m.release === "RELEASING" && m.total > 0 && m.aired >= 6 && m.aired >= m.total / 2,
         new: (m) => m.year >= thisYear() - 1,
         "90s": (m) => m.year >= 1990 && m.year < 2000 && m.score >= 70,
         "00s": (m) => m.year >= 2000 && m.year < 2010 && m.score >= 70,
         dusty: (m) => m.added > 0 && m.added < Date.now() / 1000 - 31536000,
     }
-    const LIST_ONLY = ["almost", "dusty"] // modes that only make sense for your own lists
+    // "dusty" needs your own lists, and only anime says how many episodes are out.
+    const modeFits = (S, mode) => !(mode === "dusty" && S.from === "all") && !(mode === "almost" && S.type === "MANGA")
     const genres = ["Action", "Adventure", "Comedy", "Drama", "Ecchi", "Fantasy", "Horror", "Mahou Shoujo", "Mecha", "Music", "Mystery", "Psychological", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller"]
     const formatsFor = (type) => (type === "MANGA" ? ["MANGA", "NOVEL", "ONE_SHOT"] : ["TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC"])
     const lists = [["CURRENT", "Watching", "Reading"], ["PLANNING", "Planning"], ["PAUSED", "Paused"], ["COMPLETED", "Completed"], ["DROPPED", "Dropped"], ["REPEATING", "Repeating"]]
@@ -47,16 +49,17 @@ const Rules = (() => {
     const scales = [100, 10, 5]
     const showScore = (n, as) => String(Math.round(n * as) / 100)
     const readScore = (v, as) => Math.min(100, Math.max(0, Math.round(v * 10000 / as) / 100))
-    const facts = (m, manga, as) => {
+    // Scores are shown on their own, next to these.
+    const scoreColor = (n) => (n >= 85 ? "#ffc64a" : n >= 78 ? "#b88cff" : n >= 70 ? "#5cb3ff" : "#c3c7cf") // the same steps as the card rarities
+    const facts = (m, manga) => {
         const season = seasons.find((x) => x[0] === m.season)
         const started = m.progress > 0 && m.list !== "COMPLETED"
         const time = leftMinutes(m)
         return [
             formats[m.format] || m.format,
             season && m.year ? season[1] + " " + m.year : m.year,
-            m.total ? m.total + (manga ? " chapter" : " episode") + (m.total === 1 ? "" : "s") : "",
+            !manga && m.release === "RELEASING" && m.total && m.aired > 0 && m.aired < m.total ? m.aired + " of " + m.total + " episodes out" : m.total ? m.total + (manga ? " chapter" : " episode") + (m.total === 1 ? "" : "s") : "",
             time ? duration(time) + (started ? " left" : "") : "",
-            m.score ? "Score " + showScore(m.score, as) + (as === 100 ? "" : "/" + as) : "",
         ].filter(Boolean).join(" \u00b7 ")
     }
     const openLabel = (m, manga) => {
@@ -140,15 +143,14 @@ const Rules = (() => {
     // Pick from "mine", which is your lists, or "all" of AniList.
     const setFrom = (S, from) => {
         S.from = from === "all" ? "all" : "mine"
-        if (S.from === "all" && LIST_ONLY.includes(S.mode)) S.mode = "any"
+        if (!modeFits(S, S.mode)) S.mode = "any"
     }
     // Every list at once, or back to just Planning.
     const allLists = (S) => lists.every((l) => S.lists.includes(l[0]))
     const toggleAll = (S) => { S.lists = allLists(S) ? ["PLANNING"] : lists.map((l) => l[0]) }
     const setMode = (S, mode) => {
-        S.mode = modes[mode] && !(S.from === "all" && LIST_ONLY.includes(mode)) ? mode : "any"
-        // Planned titles have no progress, so this mode needs lists that do.
-        if (S.mode === "almost" && !S.lists.includes("CURRENT") && !S.lists.includes("PAUSED")) S.lists = S.lists.concat("CURRENT", "PAUSED")
+        S.mode = modes[mode] && modeFits(S, mode) ? mode : "any"
+        if (S.mode === "almost") S.finishedOnly = false // these are still airing
     }
     // Presets hold the filters only, not things like the wheel size.
     const FILTERS = ["from", "skipMine", "mode", "season", "favor", "lists", "formats", "need", "ban", "scoreMin", "scoreMax", "yearMin", "yearMax", "lenMin", "lenMax"].concat(checks.map((c) => c[0]))
@@ -173,6 +175,7 @@ const Rules = (() => {
         if (S.type === type) return
         S.type = type
         S.formats = []; S.lenMin = S.lenMax = null
+        if (!modeFits(S, S.mode)) S.mode = "any"
     }
     const within = (v, lo, hi) => (lo === null && hi === null) || (v !== null && (lo === null || v >= lo) && (hi === null || v <= hi))
     const matches = (m, S) => (S.from === "all" ? !S.skipMine || !m.list : S.lists.includes(m.list))
@@ -199,5 +202,5 @@ const Rules = (() => {
         const gone = new Set(used.filter((h) => h.type === S.type).map((h) => h.id))
         return matching(items, S).filter((m) => !gone.has(m.id))
     }
-    return { GEM, LIST_ONLY, genres, formatsFor, setFrom, allLists, toggleAll, searchKey, needFans, HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, pullSizes, favors, weight, draw, mix, mayNeedPrequel, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, scales, showScore, readScore, facts, openLabel, seasons, setSeason, setMode, setType, PRESET_LIMIT, filtersOf, useFilters, sameFilters, matching, pool }
+    return { scoreColor, GEM, modeFits, genres, formatsFor, setFrom, allLists, toggleAll, searchKey, needFans, HISTORY_LIMIT, left, leftMinutes, thisYear, wheelSizes, pullSizes, favors, weight, draw, mix, mayNeedPrequel, defaults, restore, lists, formats, checks, toggle, cycleGenre, genreSummary, scales, showScore, readScore, facts, openLabel, seasons, setSeason, setMode, setType, PRESET_LIMIT, filtersOf, useFilters, sameFilters, matching, pool }
 })()

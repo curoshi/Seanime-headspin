@@ -64,7 +64,7 @@ Switch from **Wheel** to **Cards**. Your titles float around the table until you
   <img src="images/cards.webp" alt="Floating cards swirl into a deck, one is picked and bursts open as a Legendary, then five are dealt and flipped one by one">
 </p>
 
-The better the score, the rarer the card, and the bigger the reveal.
+Cards show their score. The better it is, the rarer the card, and the bigger the reveal.
 
 <p align="center">
   <img src="images/rarities.png" alt="Common is below 70 or no score, Rare is 70 to 77, Epic is 78 to 84, and Legendary is 85 and up">
@@ -101,7 +101,7 @@ The better the score, the rarer the card, and the bigger the reveal.
 
 ## In Seanime's tray
 
-Pick something without leaving the page you're on. **Random anime** opens it right away, and **Just pick one** adds it to your list.
+Pick something without leaving the page you're on. **Random anime** opens it right away, and **Just pick one** only adds it to **Your picks**.
 
 <p align="center">
   <img src="images/tray.png" width="760" alt="The tray menu, with options on the left and numbered picks on the right">
@@ -124,7 +124,7 @@ To keep it handy, click **Tray Plugins** in the sidebar and pin Headspin. If the
 | **Newest** | Released this year or last year |
 | **90s classics** | From the 1990s, scored 70 or higher |
 | **2000s classics** | From the 2000s, scored 70 or higher |
-| **Almost finished** | Started, with a quarter or less to go. Your lists only |
+| **Almost finished** | Shows still airing, with 6 or more episodes out and at least half the run. Anime only |
 | **Gathering dust** | On your list for over a year. Your lists only |
 
 ## Questions

@@ -11,11 +11,11 @@ const payload = plugin(page)
 fs.writeFileSync(path.join(__dirname, "spin-wheel.json"), JSON.stringify({
     id: "spin-wheel",
     name: "Headspin",
-    version: "1.21.0",
+    version: "1.22.0",
     manifestURI: "https://raw.githubusercontent.com/curoshi/Seanime-headspin/main/spin-wheel.json",
     language: "javascript",
     type: "plugin",
-    description: "Spin a wheel to pick your next anime or manga from your AniList lists.",
+    description: "Spin a wheel or flip a card to pick your next anime or manga, from your lists or all of AniList.",
     author: "curoshi",
     icon,
     website: "https://github.com/curoshi/Seanime-headspin",

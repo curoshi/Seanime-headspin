@@ -4,6 +4,13 @@ After updating in Seanime, reload Seanime. The website updates by itself.
 
 ## December 28, 2026
 
+### 1.22
+
+- Scores stand out more: a star badge on cards and picks, colored by rarity
+- The tray shows scores on all your picks too
+- **Almost finished** is now about the show: still airing, with 6 or more episodes and at least half the run out. It works with **Everything** too
+- Shows that are still airing say how many episodes are out
+
 ### 1.21
 
 - **Animations** setting: **Full**, **Minimal** or **Off**, for the wheel and the cards

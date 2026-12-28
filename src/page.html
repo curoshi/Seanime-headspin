@@ -93,6 +93,11 @@ canvas { display: block; width: 100%; height: 100%; will-change: transform; }
 .rare .front::after, .epic .front::after, .legendary .front::after { content: ""; position: absolute; inset: -20% -60%; background: linear-gradient(105deg, transparent 42%, rgba(255,255,255,.55) 50%, transparent 58%); transform: translateX(-70%); }
 .pc.up:not(.common) .front::after { animation: shine .9s .3s ease-out; }
 .pc.legendary.up .front::after { animation: shine 1.1s .35s ease-out 2; }
+/* A title's score, on cards and in the list of picks. */
+.score { flex: none; display: inline-flex; align-items: center; gap: .28em; margin-left: 12px; padding: 3px 10px; border: 1px solid; border-radius: 99px; background: rgba(8,8,12,.8); font-size: 16px; font-weight: 750; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.score::before { content: "\2605"; font-size: .85em; }
+.open .score { align-self: flex-start; margin-top: 3px; font-size: 20px; }
+.front .score { position: absolute; top: 4.5cqw; right: 4.5cqw; margin: 0; padding: .12em .55em; font-size: clamp(11px, 9.5cqw, 24px); }
 /* The light on a card, which follows the mouse or finger. Epic and Legendary also get a foil. */
 .foil, .glare { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s; }
 .glare { background: radial-gradient(circle at var(--mx, 50%) var(--my, 50%), rgba(255,255,255,.42), transparent 55%); }
@@ -380,12 +385,19 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         { id: "quick", name: () => isManga() ? "Quick read" : "Quick watch", hint: () => isManga() ? "15 chapters or fewer left." : "Two and a half hours or less left." },
         { id: "weekend", name: () => isManga() ? "Weekend read" : "Weekend watch", hint: () => isManga() ? "16 to 80 chapters left." : "Between 2.5 and 12 hours left." },
         { id: "long", name: "Long journey", hint: () => isManga() ? "More than 80 chapters left." : "More than 12 hours left." },
-        { id: "almost", name: "Almost finished", hint: () => "Started, with a quarter or less to go." },
+        { id: "almost", name: "Almost finished", hint: () => "Still airing, with 6 or more episodes and at least half the run out." },
         { id: "new", name: "Newest", hint: () => "Released in " + (thisYear() - 1) + " or later." },
         { id: "90s", name: "90s classics", hint: () => "From 1990 to 1999, scored " + sc(70) + " or higher." },
         { id: "00s", name: "2000s classics", hint: () => "From 2000 to 2009, scored " + sc(70) + " or higher." },
         { id: "dusty", name: "Gathering dust", hint: () => "On your list for over a year." },
     ]
+    function scoreBadge(m) {
+        const badge = el("span", "score", sc(m.score))
+        badge.style.color = Rules.scoreColor(m.score)
+        badge.setAttribute("aria-label", "Score " + sc(m.score) + " out of " + S.scoreAs)
+        badge.setAttribute("role", "img")
+        return badge
+    }
     const sc = (n) => Rules.showScore(n, S.scoreAs) // a score the way it was chosen to be shown
     const label = (x) => (typeof x === "function" ? x() : x)
 
@@ -1284,7 +1296,9 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         if (m.cover) front.append(picture(m.cover))
         text.append(el("b", "", kind.name), el("span", "", m.title))
         if (kind.id === "epic" || kind.id === "legendary") front.append(el("i", "foil"))
-        front.append(text, el("i", "glare"))
+        front.append(text)
+        if (m.score) front.append(scoreBadge(m))
+        front.append(el("i", "glare"))
         card.m = m
         card.node.classList.add(kind.id)
         card.node.firstChild.append(front)
@@ -1293,7 +1307,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     function turnOver(card) {
         card.node.classList.add("up")
         card.node.disabled = false
-        card.node.setAttribute("aria-label", rarity(card.m).name + ": " + card.m.title)
+        card.node.setAttribute("aria-label", rarity(card.m).name + ": " + card.m.title + (card.m.score ? ", score " + sc(card.m.score) : ""))
     }
     async function flip(at, m, total) {
         const card = table[at]
@@ -1567,8 +1581,9 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         const thumb = el("div", "thumb")
         if (h.cover) thumb.append(picture(h.cover))
         name.append(el("h3", "", h.title))
-        if (m) name.append(el("div", "facts", Rules.facts(m, isManga(), S.scoreAs)))
+        if (m) name.append(el("div", "facts", Rules.facts(m, isManga())))
         row.append(el("div", "num", String(number)), thumb, name)
+        if (m && m.score) row.append(scoreBadge(m))
         row.onclick = () => select(selected === h.id ? null : h.id)
 
         const fold = el("div", "fold2"), clip = el("div"), body = el("div", "body"), art = el("div"), info = el("div", "info"), actions = el("div", "actions")
@@ -1747,7 +1762,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         $("allLists").setAttribute("aria-pressed", String(Rules.allLists(S)))
         $("allLists").textContent = Rules.allLists(S) ? "Just Planning" : "All"
         document.querySelectorAll("#types button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.type === S.type)))
-        chips("modes", MODES.filter((m) => (everything() ? !Rules.LIST_ONLY.includes(m.id) : !(SITE && SITE.mal && m.id === "dusty"))).map((m) => ({ key: m.id, text: label(m.name), on: m.id === S.mode })), (k) => Rules.setMode(S, k))
+        chips("modes", MODES.filter((m) => Rules.modeFits(S, m.id) && !(SITE && SITE.mal && m.id === "dusty")).map((m) => ({ key: m.id, text: label(m.name), on: m.id === S.mode })), (k) => Rules.setMode(S, k))
         $("modehint").textContent = MODES.find((m) => m.id === S.mode).hint()
         chips("lists", LISTS.map((l) => ({ key: l[0], text: (isManga() && l[2]) || l[1], on: S.lists.includes(l[0]) })), (k) => { S.lists = toggle(S.lists, k) })
         $("seasonBox").hidden = isManga()
@@ -1793,6 +1808,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         renderControls()
         renderRarities()
         renderPicks()
+        table.forEach((c) => { const old = c.node.querySelector(".score"); if (old) old.replaceWith(scoreBadge(c.m)) })
     }
     function renderSizes() {
         showWheelSize()

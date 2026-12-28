@@ -236,6 +236,7 @@ function init() {
                 quick: () => { shorter(manga ? 16 : 31); share *= .6 },
                 weekend: () => { longer(manga ? 15 : 0); shorter(manga ? 81 : 145); share *= .5 },
                 long: () => { longer(manga ? 80 : 12); share *= .2 },
+                almost: () => { args.status = ["MediaStatus", "RELEASING"]; longer(5); share = .01 },
                 new: () => { yearFrom(Rules.thisYear() - 1); share *= .12 },
                 "90s": () => { yearFrom(1990); yearTo(1999); scoreFrom(70); share *= .05 },
                 "00s": () => { yearFrom(2000); yearTo(2009); scoreFrom(70); share *= .12 },
@@ -254,7 +255,8 @@ function init() {
             else if (!manga) args.format_not = ["MediaFormat", "MUSIC"]
             if (S.need.length) { args.genre_in = ["[String]", S.need]; share *= .3 }
             if (S.ban.length) args.genre_not_in = ["[String]", S.ban]
-            if (S.finishedOnly) args.status = ["MediaStatus", "FINISHED"]
+            if (S.mode === "almost") { /* already only looks at what is airing */ }
+            else if (S.finishedOnly) args.status = ["MediaStatus", "FINISHED"]
             else if (!S.unreleased) args.status_not = ["MediaStatus", "NOT_YET_RELEASED"]
             if (!S.adult) args.isAdult = ["Boolean", false]
             return { args: args, pages: Math.max(1, Math.ceil(80 * share)) }
@@ -670,10 +672,12 @@ function init() {
             const manga = p.pick.type === "MANGA"
             const first = i === openPick
             const number = (style) => text(String(p.number), Object.assign({ width: "auto", lineHeight: "1", fontWeight: "800" }, style))
+            const score = (m, style) => text("\u2605 " + Rules.showScore(m.score, as), Object.assign({ width: "auto", fontWeight: "700", lineHeight: "1.3", color: Rules.scoreColor(m.score) }, style))
             if (!first) {
                 const small = [number({ fontSize: "22px", minWidth: "30px", color: "rgba(255,255,255,0.45)" })]
                 if (p.pick.cover) small.push(tray.img({ src: p.pick.cover, alt: "", style: { width: "30px", height: "42px", objectFit: "cover", borderRadius: "5px", flex: "none" } }))
                 small.push(text(p.pick.title, { flex: "1", minWidth: "0", fontSize: "14px", fontWeight: "600", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }))
+                if (m && m.score) small.push(score(m, { fontSize: "14px", flex: "none" }))
                 return tray.div({
                     items: small, onClick: "select:" + i,
                     style: { display: "flex", alignItems: "center", gap: "10px", padding: "7px 14px", border: LINE, borderRadius: "12px", background: "rgba(255,255,255,0.03)", cursor: "pointer" },
@@ -690,7 +694,8 @@ function init() {
             const clamp = (lines) => ({ display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: String(lines), overflow: "hidden" })
             const info = [text(p.pick.title, Object.assign({ fontSize: "16px", fontWeight: "600", lineHeight: "1.25", paddingRight: "36px" }, clamp(2)))]
             if (m) {
-                info.push(muted(Rules.facts(m, manga, as), { color: "#c3c7cf", marginTop: "4px" }))
+                if (m.score) info.push(score(m, { fontSize: "18px", marginTop: "4px" }))
+                info.push(muted(Rules.facts(m, manga), { color: "#c3c7cf", marginTop: "4px" }))
                 info.push(muted(m.genres.join(", "), Object.assign({ color: "#c3c7cf" }, clamp(1))))
                 if (m.synopsis) info.push(muted(m.synopsis, Object.assign({ color: "#c3c7cf", marginTop: "6px" }, clamp(2))))
             }
@@ -792,7 +797,7 @@ function init() {
                     ] : [columns(3, Rules.lists.map((l) => pill((S.lists.includes(l[0]) ? "\u2713 " : "") + l[1], "list:" + l[0], S.lists.includes(l[0]))))]),
                 ]),
                 columns(2, [
-                    card([heading("Mode"), gapAbove([tray.select({ label: "", options: TRAY_MODES.filter((m) => !everything || !Rules.LIST_ONLY.includes(m.value)), value: S.mode, onChange: "set-mode" })])]),
+                    card([heading("Mode"), gapAbove([tray.select({ label: "", options: TRAY_MODES.filter((m) => Rules.modeFits(S, m.value)), value: S.mode, onChange: "set-mode" })])]),
                     card([heading("Season"), gapAbove([tray.select({ label: "", options: Rules.seasons.map((x) => ({ value: x[0], label: x[1] })), value: S.season, onChange: "set-season" })])]),
                 ]),
                 columns(2, [
