@@ -63,7 +63,7 @@ const Rules = (() => {
     const wheelSizes = [5, 10, 15, 20, 30]
     const pullSizes = [1, 5, 10]
     // How much higher scores are favored. The number is how many times likelier a 90 is than a 60.
-    const favors = [["off", "Off", 1], ["some", "A little", 2], ["lots", "A lot", 4]]
+    const favors = [["off", "Off", 1], ["some", "A little", 3], ["lots", "A lot", 8]]
     const weight = (m, S) => {
         const times = (favors.find((f) => f[0] === S.favor) || favors[0])[2]
         const score = Math.min(100, Math.max(40, m.score || 70)) // no score counts as average

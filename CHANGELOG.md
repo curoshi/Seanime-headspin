@@ -1,5 +1,11 @@
 # What's new
 
+## 1.19
+
+- Fixed **Favor higher rated** counting twice, so slice sizes now show the real odds
+- **A little** and **A lot** make a bigger difference: a 90 is about 3 or 8 times as likely as a 60
+- A website version that works from an AniList username, no Seanime needed
+
 ## 1.18
 
 - Flip the cards yourself, in any order, or set **Flip** to **For me**

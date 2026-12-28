@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="color-scheme" content="dark">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!--HEAD-->
 <style>
 :root {
     color-scheme: dark;
@@ -212,7 +213,11 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     #spin { font-size: 16px; }
     #spin.long { font-size: 13px; }
 }
+@media (pointer: coarse) { input:not([type=checkbox]) { font-size: 16px; } } /* smaller text makes iPhones zoom in */
 @media (max-width: 480px) {
+    #sizeRow .tools { gap: 8px; }
+    #sizeRow { gap: 8px; }
+    #wheelSizes button { padding: 2px 8px; }
     .body { grid-template-columns: 92px minmax(0, 1fr); gap: 14px; }
     .chips.grid { grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); }
     #modes.grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -244,7 +249,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             <div class="under">
                 <div id="ticker">Loading your list…</div>
                 <div class="count muted"><span id="count"></span> <button class="link" id="shuffle" hidden>Shuffle</button> <button class="link" id="putBack" hidden>Put them back</button></div>
-                <div class="tools" id="sizeRow"><span class="muted" id="pullLabel">Spins</span><div class="seg" id="pullSizes" role="group" aria-label="How many titles to spin for"></div><span class="muted" id="sizeLabel">On the wheel</span><div class="seg" id="wheelSizes" role="group" aria-label="How many titles go on the wheel"></div><button class="icon" id="sound" title="Sound"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="on" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="off" d="m16 9 6 6M22 9l-6 6"/></svg></button></div>
+                <div class="tools" id="sizeRow"><span class="tools"><span class="muted" id="pullLabel">Spins</span><div class="seg" id="pullSizes" role="group" aria-label="How many titles to spin for"></div></span><span class="tools"><span class="muted" id="sizeLabel">On the wheel</span><div class="seg" id="wheelSizes" role="group" aria-label="How many titles go on the wheel"></div></span><button class="icon" id="sound" title="Sound"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="on" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="off" d="m16 9 6 6M22 9l-6 6"/></svg></button></div>
                 <div class="tools" id="flipRow" hidden><span class="muted">Flip</span><div class="seg" id="flips" role="group" aria-label="Who turns the cards over"><button data-flip="self">Myself</button><button data-flip="auto">For me</button></div></div>
                 <div id="rarities" class="muted" hidden></div>
             </div>
@@ -304,6 +309,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
 <script>
 (function () {
     "use strict"
+    const SITE = !!window.HEADSPIN_SITE // the website version, outside Seanime
     const $ = (id) => document.getElementById(id)
     const TAU = Math.PI * 2
 
@@ -373,7 +379,9 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     let odds = { favor: "off" }
     const deal = (items) => {
         odds = { favor: S.favor }
-        return Rules.draw(items, S.wheelSize, odds, random)
+        // Every title has the same chance to get on. Favoring here too would count it twice, and
+        // the slices wouldn't show the real odds.
+        return Rules.draw(items, S.wheelSize, { favor: "off" }, random)
     }
 
     const fresh = () => Rules.pool(data[S.type] || [], S, history.concat(removed))
@@ -1061,7 +1069,8 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
                 info.append(text, more)
             }
         }
-        const open = el("button", "btn main open-page", m ? Rules.openLabel(m, isManga()) : "Open")
+        const next = m ? Rules.openLabel(m, isManga()) : "Open"
+        const open = el("button", "btn main open-page", !SITE ? next : next === "Open" ? "Open on AniList" : next.replace("Continue on ", "") + " is next on AniList")
         open.onclick = () => webview.send("open", { id: h.id, type: h.type })
         const remove = el("button", "btn remove", "Remove")
         remove.title = "Takes it off this list. It stays off the wheel until you clear."
@@ -1223,7 +1232,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         $("seasonBox").hidden = isManga()
         chips("seasons", Rules.seasons.map((x) => ({ key: x[0], text: x[1], on: S.season === x[0] })), (k) => Rules.setSeason(S, k))
         chips("favors", Rules.favors.map((f) => ({ key: f[0], text: f[1], on: S.favor === f[0] })), (k) => { S.favor = k })
-        $("favorHint").textContent = S.favor === "off" ? "Everything is equally likely." : S.favor === "some" ? sc(90) + " is twice as likely as " + sc(60) + "." : sc(90) + " is four times as likely as " + sc(60) + "."
+        $("favorHint").textContent = S.favor === "off" ? "Everything is equally likely." : S.favor === "some" ? sc(90) + " is 3 times as likely as " + sc(60) + "." : sc(90) + " is 8 times as likely as " + sc(60) + "."
         const formats = Object.keys(FORMATS).filter((f) => S.formats.includes(f) || items.some((m) => m.format === f))
         chips("formats", formats.map((f) => ({ key: f, text: FORMATS[f], on: S.formats.includes(f) })), (k) => { S.formats = toggle(S.formats, k) })
         const genres = [...new Set(items.filter((m) => S.adult || !m.adult).flatMap((m) => m.genres).concat(S.need, S.ban))].sort()

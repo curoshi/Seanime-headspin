@@ -175,8 +175,9 @@ The code is in `src`:
 - `plugin.js` is the plugin, including the tray menu
 - `page.html` is the page with the wheel and cards
 - `rules.js` has the modes, filters and odds, shared by both
+- `site.js` and `site.html` turn it into a website that reads a public AniList, built into `docs`
 
-Run `node build.js` to rebuild `spin-wheel.json`. You only need Node.
+Run `node build.js` to rebuild `spin-wheel.json` and `docs`. You only need Node.
 
 ## Credits
 
