@@ -4,6 +4,16 @@ After updating in Seanime, reload Seanime. The website updates by itself.
 
 ## December 28, 2026
 
+### 1.21
+
+- **Animations** setting: **Full**, **Minimal** or **Off**, for the wheel and the cards
+- Cards float around the table before you draw, then swirl together into the deck
+- New reveals: Rare glows, Epic bursts, and Legendary flies to the middle, spins and bursts open in gold
+- Flipped cards tilt toward your mouse or finger, with a foil shine on Epic and Legendary
+- Cards fly over to **Your picks** when you land on them
+- With **Flip** set to **For me**, the highest rated card of a 5 or 10 card draw goes last
+- Card sounds for shuffling, dealing and flipping, plus a fanfare for Epic and Legendary
+
 ### 1.20.1
 
 - **Surprise me** is now a mix of decades, genres and formats. It used to be nearly the same as **Highly rated** when picking from everything

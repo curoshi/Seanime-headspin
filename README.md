@@ -58,13 +58,13 @@ Download [`spin-wheel.json`](spin-wheel.json) and put it in the `extensions` fol
 
 ## Or flip cards
 
-Switch from **Wheel** to **Cards**. Pick one from the fan, or get 5 or 10 dealt out and flip them in any order.
+Switch from **Wheel** to **Cards**. Your titles float around the table until you press **Draw**, then swirl together into a deck. Pick one card from the fan, or get 5 or 10 and flip them in any order.
 
 <p align="center">
-  <img src="images/cards.webp" alt="A deck shuffles and fans out, one card is flipped, then five are dealt and flipped one by one">
+  <img src="images/cards.webp" alt="Floating cards swirl into a deck, one is picked and bursts open as a Legendary, then five are dealt and flipped one by one">
 </p>
 
-The better the score, the rarer the card.
+The better the score, the rarer the card, and the bigger the reveal.
 
 <p align="center">
   <img src="images/rarities.png" alt="Common is below 70 or no score, Rare is 70 to 77, Epic is 78 to 84, and Legendary is 85 and up">
@@ -91,7 +91,7 @@ The better the score, the rarer the card.
   <tr>
     <td width="33%" valign="top"><b>Manga too</b><br>Switch tabs and spin for something to read.</td>
     <td width="33%" valign="top"><b>Your kind of score</b><br>Out of 100, 10 or 5.</td>
-    <td width="33%" valign="top"><b>Tick sounds</b><br>Off until you press the speaker button.</td>
+    <td width="33%" valign="top"><b>Sound and motion</b><br>Sounds are off until you press the speaker. <b>Animations</b> can be full, minimal or off.</td>
   </tr>
 </table>
 
@@ -148,6 +148,19 @@ Reload Seanime. It closes a plugin's page during an update and doesn't open it a
 </details>
 
 <details>
+<summary><b>Can I turn the animations down?</b></summary>
+
+Yes. Set **Animations**, under the wheel or cards:
+
+- **Full** shows everything
+- **Minimal** has short spins, and cards just deal and flip
+- **Off** shows your pick right away
+
+If your device is set to reduce motion, Headspin keeps still even on **Full**.
+
+</details>
+
+<details>
 <summary><b>Why does it say nothing matches?</b></summary>
 
 <br>
@@ -200,4 +213,4 @@ To host the website from your own copy, open **Settings**, then **Pages**, and d
 
 Made by [curoshi](https://github.com/curoshi) with help from [Claude](https://claude.ai). Inspired by [spin.moe](https://spin.moe).
 
-<p align="center"><sub>The titles and artwork in these pictures are made up. &nbsp;·&nbsp; <a href="CHANGELOG.md">What's new</a></sub></p>
+<p align="center"><sub>The titles and artwork in these pictures are made up, and the card draw is staged to show a Legendary. &nbsp;·&nbsp; <a href="CHANGELOG.md">What's new</a></sub></p>

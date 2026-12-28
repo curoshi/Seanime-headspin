@@ -111,7 +111,7 @@ const Rules = (() => {
     const defaults = () => ({
         type: "ANIME", mode: "any", season: "ANY", favor: "off", from: "mine", skipMine: true, lists: ["PLANNING"], formats: [], need: [], ban: [],
         scoreMin: null, scoreMax: null, yearMin: null, yearMax: null, lenMin: null, lenMax: null,
-        perPage: 5, wheelSize: 20, pulls: 1, sound: false, style: "wheel", flip: "self", scoreAs: 100, avoidRecent: true, finishedOnly: false, unreleased: false, adult: false,
+        perPage: 5, wheelSize: 20, pulls: 1, sound: false, style: "wheel", flip: "self", motion: "full", scoreAs: 100, avoidRecent: true, finishedOnly: false, unreleased: false, adult: false,
     })
     // Fill in saved settings, ignoring anything of the wrong shape.
     const restore = (saved) => {
@@ -131,6 +131,7 @@ const Rules = (() => {
         if (!wheelSizes.includes(S.wheelSize)) S.wheelSize = 20
         if (!favors.some((f) => f[0] === S.favor)) S.favor = "off"
         if (S.flip !== "auto") S.flip = "self"
+        if (!["full", "minimal", "off"].includes(S.motion)) S.motion = "full"
         if (!scales.includes(S.scoreAs)) S.scoreAs = 100
         if (S.style !== "cards") S.style = "wheel"
         if (!pullSizes.includes(S.pulls)) S.pulls = 1
