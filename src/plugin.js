@@ -574,7 +574,7 @@ function init() {
             ["any", "Anything"], ["surprise", "Surprise me"], ["hidden", "Hidden gems"], ["high", "Highly rated"], ["low", "Poorly rated"],
             ["quick", "Quick watch"], ["weekend", "Weekend watch"], ["long", "Long journey"],
             ["almost", "Almost finished"], ["new", "Newest"], ["90s", "90s classics"], ["00s", "2000s classics"], ["dusty", "Gathering dust"],
-        ].map((m) => ({ value: m[0], label: m[1] }))
+        ]
         const TRAY_GENRES = Rules.genres
         const TRAY_FORMATS = Rules.formatsFor("ANIME")
 
@@ -585,30 +585,70 @@ function init() {
             width: "52rem",
         })
 
-        const unfolded = { score: false, year: false, genres: false, advanced: false }
+        // The same look as the Headspin page. Only one of the sections below the lists is open at a time.
+        const PARTS = ["mode", "season", "score", "year", "genres", "advanced"]
+        let part = ""
         const LINE = "1px solid rgba(255,255,255,0.12)"
+        const CHEVRON = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#9298a3" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>')
+        // Seanime keeps these rules inside the tray.
+        const CSS = [
+            ".hs-b { transition: filter .15s, transform .15s; }",
+            ".hs-b:hover { filter: brightness(1.2); }",
+            ".hs-b:active { transform: scale(.98); }",
+            ".hs-link:hover { color: #ffffff !important; }",
+            ".hs-row { transition: border-color .15s, filter .15s; }",
+            ".hs-row:hover { border-color: rgba(255,255,255,.32) !important; filter: brightness(1.12); }",
+            ".hs-head { transition: background .15s; }",
+            ".hs-head:hover { background: rgba(255,255,255,.05); }",
+            ".hs-turn { transition: transform .2s; }",
+        ].join("\n")
         const text = (t, style) => tray.text({ text: t, style: Object.assign({ wordBreak: "normal", overflowWrap: "anywhere" }, style) })
         const muted = (t, style) => text(t, Object.assign({ color: "#9298a3", fontSize: "13px" }, style))
-        const heading = (t) => text(t, { fontSize: "15px", fontWeight: "600", width: "auto" })
-        const card = (items) => tray.div({
-            items: items,
-            style: { border: LINE, borderRadius: "14px", background: "rgba(255,255,255,0.03)", padding: "12px 14px", minWidth: "0" },
-        })
+        const heading = (t) => text(t, { fontSize: "15px", fontWeight: "650", width: "auto" })
+        const box2 = { border: LINE, borderRadius: "14px", background: "rgba(255,255,255,0.03)", minWidth: "0" }
+        const card = (items) => tray.div({ items: items, style: Object.assign({ padding: "12px 14px 14px" }, box2) })
         const columns = (n, items) => tray.div({ items: items, style: { display: "grid", gridTemplateColumns: "repeat(" + n + ", minmax(0, 1fr))", gap: "8px" } })
-        const row = (left, right) => tray.div({ items: [left, right], style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" } })
+        const row = (left, right, style) => tray.div({ items: [left, right], style: Object.assign({ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px" }, style) })
         const gapAbove = (items) => tray.div({ items: items, style: { marginTop: "10px" } })
         function pill(label, onClick, on, off) {
-            const style = { borderRadius: "99px", width: "100%", height: "32px", padding: "0 4px", fontSize: "13px", border: LINE, background: "rgba(255,255,255,0.06)", color: "#d3d6dc" }
+            const style = { borderRadius: "99px", width: "100%", height: "32px", padding: "0 4px", fontSize: "13px", fontWeight: "500", border: LINE, background: "rgba(255,255,255,0.06)", color: "#d3d6dc" }
             if (on) Object.assign(style, { border: "1px solid #8f7dff", background: "linear-gradient(90deg, #5b3fd6, #3a2a8c)", color: "#ffffff" })
             if (off) Object.assign(style, { border: "1px solid #f2a0a0", color: "#f2a0a0", textDecoration: "line-through" })
-            return tray.button({ label: label, onClick: onClick, style: style })
+            return tray.button({ label: label, onClick: onClick, style: style, className: "hs-b" })
         }
-        // The heading of a section that opens and closes when clicked.
-        const foldHead = (name, title) => tray.div({
-            items: [heading(title), text(unfolded[name] ? "\u25B4" : "\u25BE", { width: "auto", color: "#9298a3" })],
-            onClick: "fold:" + name,
-            style: { display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer" },
+        // A small underlined text button.
+        const link = (label, onClick) => tray.button({
+            label: label, onClick: onClick, className: "hs-link",
+            style: { height: "auto", padding: "0", border: "0", borderBottom: "1px solid rgba(255,255,255,0.2)", borderRadius: "0", background: "transparent", color: "#9298a3", fontSize: "13px", fontWeight: "400", lineHeight: "1.35", flex: "none" },
         })
+        // A switch between a few choices: [[label, handler, chosen], ...]
+        const seg = (choices) => tray.div({
+            items: choices.map((c) => tray.button({
+                label: c[0], onClick: c[1], className: "hs-b",
+                style: { height: "26px", padding: "0 12px", border: "0", borderRadius: "6px", fontSize: "13px", fontWeight: "500", background: c[2] ? "rgba(255,255,255,0.1)" : "transparent", color: c[2] ? "#ffffff" : "#9298a3" },
+            })),
+            style: { display: "flex", width: "fit-content", flex: "none", border: LINE, borderRadius: "8px", padding: "2px" },
+        })
+        // One line of the options, with what it's set to. Clicking it shows its choices.
+        function section(name, title, value, changed, items) {
+            const open = part === name
+            const parts = [tray.div({
+                items: [
+                    heading(title),
+                    tray.div({
+                        items: [
+                            text(value, { width: "auto", minWidth: "0", fontSize: "13px", color: changed ? "#b3a8ff" : "#9298a3", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }),
+                            tray.img({ src: CHEVRON, alt: "", width: "16", height: "16", className: "hs-turn", style: { flex: "none", transform: open ? "rotate(180deg)" : "rotate(0deg)" } }),
+                        ],
+                        style: { display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "8px", minWidth: "0", flex: "1" },
+                    }),
+                ],
+                onClick: "fold:" + name, className: "hs-head",
+                style: { display: "flex", alignItems: "center", gap: "14px", padding: "10px 14px", cursor: "pointer" },
+            })]
+            if (open) parts.push(tray.div({ items: items(), style: { padding: "2px 14px 14px" } }))
+            return tray.div({ items: parts, style: name === PARTS[0] ? {} : { borderTop: "1px solid rgba(255,255,255,0.08)" } })
+        }
         const isScore = (key) => key.indexOf("score") === 0
         const shown = (key, S) => (S[key] === null ? null : isScore(key) ? Rules.showScore(S[key], S.scoreAs) : String(S[key]))
         const box = (key, S, hint) => tray.input({ placeholder: hint, value: shown(key, S) || "", onChange: "number:" + key, size: "sm" })
@@ -620,7 +660,7 @@ function init() {
 
         // ---- Picks shown in the tray ----
         const TRAY_PICKS = 8
-        let openPick = -1 // which pick is opened up; the rest stay small
+        let openPick = -1 // which pick is opened up; the rest stay small. -1 is none
         let picks = null // worked out when the menu opens, so changing an option stays quick
         let animeItems = null // the anime list, for counting what matches
         const firsts = {} // earlier seasons that were looked up, by title
@@ -638,6 +678,8 @@ function init() {
                 if (first) tray.update()
             }), 60)
         }
+        const keyOf = (p) => p.pick.type + p.pick.id
+        const saveOpen = () => save("trayPick", { open: picks[openPick] ? keyOf(picks[openPick]) : "", newest: picks.length ? keyOf(picks[picks.length - 1]) : "" })
         function loadPicks() {
             Object.keys(firsts).forEach((k) => { delete firsts[k] }) // something may have been finished since
             const all = load("history", [])
@@ -654,7 +696,11 @@ function init() {
                 if (type === "ANIME") animeItems = items
             })
             picks = history.map((h, i) => ({ pick: h, item: found[h.type + h.id] || known[h.type + h.id], all: lists[h.type], number: all.length - history.length + i + 1 }))
-            openPick = picks.length - 1
+            // The pick you opened stays open the next time. A new pick opens itself once.
+            const was = load("trayPick", null)
+            const newest = picks.length ? keyOf(picks[picks.length - 1]) : ""
+            openPick = was && was.newest === newest ? picks.map(keyOf).lastIndexOf(was.open) : picks.length - 1
+            if (!was || was.newest !== newest) saveOpen()
             checkFirst()
             // Picks that aren't on your lists need their details from AniList.
             ;["ANIME", "MANGA"].forEach((type) => {
@@ -670,64 +716,62 @@ function init() {
         function pickCard(p, i, as) {
             const m = p.item
             const manga = p.pick.type === "MANGA"
-            const first = i === openPick
-            const number = (style) => text(String(p.number), Object.assign({ width: "auto", lineHeight: "1", fontWeight: "800" }, style))
-            const score = (m, style) => text("\u2605 " + Rules.showScore(m.score, as), Object.assign({ width: "auto", fontWeight: "700", lineHeight: "1.3", color: Rules.scoreColor(m.score) }, style))
-            if (!first) {
-                const small = [number({ fontSize: "22px", minWidth: "30px", color: "rgba(255,255,255,0.45)" })]
-                if (p.pick.cover) small.push(tray.img({ src: p.pick.cover, alt: "", style: { width: "30px", height: "42px", objectFit: "cover", borderRadius: "5px", flex: "none" } }))
-                small.push(text(p.pick.title, { flex: "1", minWidth: "0", fontSize: "14px", fontWeight: "600", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }))
-                if (m && m.score) small.push(score(m, { fontSize: "14px", flex: "none" }))
-                return tray.div({
-                    items: small, onClick: "select:" + i,
-                    style: { display: "flex", alignItems: "center", gap: "10px", padding: "7px 14px", border: LINE, borderRadius: "12px", background: "rgba(255,255,255,0.03)", cursor: "pointer" },
-                })
-            }
-            const style = {
-                position: "relative", overflow: "hidden", borderRadius: "14px", padding: "14px", backgroundColor: "#101013",
-                border: "1px solid rgba(143,125,255,0.6)",
-            }
-            if (m && m.banner) Object.assign(style, {
-                backgroundImage: "linear-gradient(rgba(16,16,19,0.55), #101013 85%), url(" + JSON.stringify(m.banner) + ")",
-                backgroundSize: "cover", backgroundPosition: "center",
-            })
+            const open = i === openPick
             const clamp = (lines) => ({ display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: String(lines), overflow: "hidden" })
-            const info = [text(p.pick.title, Object.assign({ fontSize: "16px", fontWeight: "600", lineHeight: "1.25", paddingRight: "36px" }, clamp(2)))]
+            const oneLine = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }
+            const art = (shade) => (m && m.banner ? { backgroundImage: "linear-gradient(" + shade + "), url(" + JSON.stringify(m.banner) + ")", backgroundSize: "cover", backgroundPosition: "center" } : {})
+            const head = [text(String(p.number), { width: "auto", minWidth: "26px", flex: "none", lineHeight: "1", fontWeight: "800", fontSize: open ? "28px" : "20px", color: open ? "#b3a8ff" : "rgba(255,255,255,0.45)" })]
+            if (p.pick.cover && !open) head.push(tray.img({ src: p.pick.cover, alt: "", style: { width: "28px", height: "40px", objectFit: "cover", borderRadius: "5px", flex: "none" } }))
+            head.push(tray.div({
+                items: [text(p.pick.title, open ? Object.assign({ fontSize: "17px", fontWeight: "650", lineHeight: "1.25" }, clamp(2)) : Object.assign({ fontSize: "14px", fontWeight: "600", lineHeight: "1.3" }, oneLine))]
+                    .concat(m ? [muted(open ? Rules.facts(m, manga) : Rules.facts(m, manga).split(" \u00b7 ").slice(0, 3).join(" \u00b7 "), Object.assign({ color: "#b9bdc6", fontSize: open ? "13px" : "12px", lineHeight: "1.4" }, open ? { marginTop: "2px" } : oneLine))] : []),
+                style: { flex: "1", minWidth: "0" },
+            }))
+            if (m && m.score) {
+                const color = Rules.scoreColor(m.score)
+                head.push(text("\u2605 " + Rules.showScore(m.score, as), { width: "auto", flex: "none", padding: open ? "4px 10px 2px" : "3px 8px 1px", border: "1px solid " + color, borderRadius: "99px", background: "rgba(8,8,12,0.8)", color: color, fontSize: open ? "16px" : "13px", fontWeight: "700", lineHeight: "1.35", whiteSpace: "nowrap" }))
+            }
+            const line = { display: "flex", alignItems: "center", gap: "10px", cursor: "pointer" }
+            if (!open) return tray.div({
+                items: head, onClick: "select:" + i, className: "hs-row",
+                style: Object.assign({ padding: "6px 12px", border: LINE, borderRadius: "12px", backgroundColor: "#101013" }, line, art("rgba(16,16,19,0.8), rgba(16,16,19,0.8)")),
+            })
+            const info = []
             if (m) {
-                if (m.score) info.push(score(m, { fontSize: "18px", marginTop: "4px" }))
-                info.push(muted(Rules.facts(m, manga), { color: "#c3c7cf", marginTop: "4px" }))
-                info.push(muted(m.genres.join(", "), Object.assign({ color: "#c3c7cf" }, clamp(1))))
-                if (m.synopsis) info.push(muted(m.synopsis, Object.assign({ color: "#c3c7cf", marginTop: "6px" }, clamp(2))))
+                if (m.genres.length) info.push(muted(m.genres.join(", "), Object.assign({ color: "#c3c7cf" }, clamp(1))))
+                if (m.synopsis) info.push(muted(m.synopsis, Object.assign({ color: "#d3d6dc", marginTop: "6px", lineHeight: "1.5" }, clamp(3))))
             }
             const small = { height: "32px", borderRadius: "8px", fontSize: "13px", width: "auto" }
             info.push(tray.div({
                 items: [
-                    tray.button({ label: m ? Rules.openLabel(m, manga) : "Open", onClick: "pick:" + i, style: Object.assign({ border: "0", background: "#6152df", color: "#ffffff", fontWeight: "600" }, small) }),
-                    tray.button({ label: "Remove", onClick: "remove:" + i, style: Object.assign({ border: LINE, background: "transparent", color: "#9298a3" }, small) }),
+                    tray.button({ label: m ? Rules.openLabel(m, manga) : "Open", onClick: "pick:" + i, className: "hs-b", style: Object.assign({ border: "0", background: "#6152df", color: "#ffffff", fontWeight: "600" }, small) }),
+                    tray.button({ label: "Remove", onClick: "remove:" + i, className: "hs-b", style: Object.assign({ border: LINE, background: "transparent", color: "#9298a3" }, small) }),
                 ],
-                style: { display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "10px" },
+                style: { display: "flex", flexWrap: "wrap", gap: "8px", marginTop: info.length ? "12px" : "0" },
             }))
-            const parts = [number({ position: "absolute", top: "10px", right: "14px", fontSize: "30px", color: "#b3a8ff" })]
             const inner = [tray.div({ items: info, style: { minWidth: "0", flex: "1" } })]
-            if (p.pick.cover) inner.unshift(tray.img({ src: p.pick.cover, alt: "", style: { width: "88px", height: "132px", objectFit: "cover", borderRadius: "8px", flex: "none" } }))
-            parts.push(tray.div({ items: inner, style: { display: "flex", gap: "14px", alignItems: "flex-start" } }))
+            if (p.pick.cover) inner.unshift(tray.img({ src: p.pick.cover, alt: "", style: { width: "92px", height: "138px", objectFit: "cover", borderRadius: "8px", flex: "none", boxShadow: "0 4px 16px rgba(0,0,0,0.45)" } }))
+            const parts = [
+                tray.div({ items: head, onClick: "select:" + i, style: Object.assign({ marginBottom: "12px" }, line, { alignItems: "flex-start" }) }),
+                tray.div({ items: inner, style: { display: "flex", gap: "14px", alignItems: "flex-start" } }),
+            ]
             const before = firsts[p.pick.type + p.pick.id]
             if (before) parts.push(tray.div({
                 items: [text("This is a sequel. " + (before.started ? "You haven't finished " : "Start with ") + before.title + ".", { fontSize: "13px", color: "#f3dca6" })],
-                onClick: "first:" + i,
+                onClick: "first:" + i, className: "hs-b",
                 style: { marginTop: "12px", padding: "7px 11px", border: "1px solid rgba(255,198,74,0.35)", borderRadius: "8px", background: "rgba(255,198,74,0.08)", cursor: "pointer" },
             }))
-            return tray.div({ items: parts, style: style })
+            return tray.div({ items: parts, style: Object.assign({ overflow: "hidden", borderRadius: "14px", padding: "12px 14px 14px", backgroundColor: "#101013", border: "1px solid rgba(143,125,255,0.6)" }, art("rgba(16,16,19,0.55), #101013 75%")) })
         }
         function pickColumn(as) {
             if (!picks) loadPicks()
             const top = [heading("Your picks")]
-            if (picks.length) top.push(tray.button({ label: "Clear", onClick: "clear-picks", intent: "gray-link", size: "xs" }))
+            if (picks.length) top.push(link("Clear", "clear-picks"))
             return tray.stack([
-                tray.div({ items: top, style: { display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: "40px" } }),
+                tray.div({ items: top, style: { display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: "36px" } }),
             ].concat(picks.length ? picks.map((p, i) => pickCard(p, i, as)) : [
                 tray.div({ items: [muted("Nothing picked yet. Your picks will line up here.")], style: { border: "1px dashed rgba(255,255,255,0.12)", borderRadius: "14px", padding: "28px 16px", textAlign: "center" } }),
-            ]), { gap: 2.5, style: { position: "sticky", top: "0" } })
+            ]), { gap: 2, style: { position: "sticky", top: "0" } })
         }
 
         // The tray shows the anime options, whichever tab the Spin page was left on.
@@ -768,20 +812,22 @@ function init() {
                 : !matching ? "Nothing matches. Loosen a filter."
                 : !waiting ? "You've landed on everything that matches."
                 : waiting + (waiting === 1 ? " title" : " titles") + " to pick from"
+            const named = (list, value) => (list.filter((x) => x[0] === value)[0] || ["", ""])[1]
+            const extras = ["formats", "lenMin", "lenMax", "favor"].concat(Rules.checks.map((c) => c[0])).filter((k) => JSON.stringify(S[k]) !== JSON.stringify(Rules.defaults()[k])).length
             const options = tray.stack([
                 tray.div({
                     items: [
-                        tray.img({ src: ICON_URL, alt: "", width: "40", height: "40", style: { borderRadius: "10px" } }),
+                        tray.img({ src: ICON_URL, alt: "", width: "36", height: "36", style: { flex: "none" } }),
                         tray.div([
-                            text("Headspin", { fontSize: "20px", fontWeight: "700", lineHeight: "1.2", color: "#b3a8ff" }),
+                            text("Headspin", { fontSize: "18px", fontWeight: "700", lineHeight: "1.25" }),
                             muted(count, matching === 0 && !everything && !checking ? { color: "#f2a0a0" } : {}),
                         ], { style: { flex: "1", minWidth: "0" } }),
-                    ].concat(changedAny ? [tray.button({ label: "Reset", onClick: "reset-filters", intent: "gray-link", size: "xs" })] : []),
+                    ].concat(changedAny ? [link("Reset", "reset-filters")] : []),
                     style: { display: "flex", alignItems: "center", gap: "12px" },
                 }),
                 tray.button({
-                    label: "Random anime", onClick: "random-anime",
-                    style: { width: "100%", height: "46px", borderRadius: "12px", fontSize: "18px", fontWeight: "700", border: "1px solid #8f7dff", background: "linear-gradient(90deg, #7c5cff, #4a22d4)", color: "#ffffff" },
+                    label: "Random anime", onClick: "random-anime", className: "hs-b",
+                    style: { width: "100%", height: "46px", borderRadius: "12px", fontSize: "17px", fontWeight: "700", border: "0", background: "#6152df", color: "#ffffff" },
                 }),
                 columns(3, [pill("Just pick one", "just-pick"), pill("Random manga", "random-manga"), pill(S.style === "cards" ? "Open the cards" : "Open the wheel", "open-wheel")]),
             ].concat(saved.length ? [card([
@@ -789,50 +835,49 @@ function init() {
                 gapAbove([columns(2, saved.map((p, i) => pill(p.name, "preset:" + i, Rules.sameFilters(p.filters, now))))]),
             ])] : [], [
                 card([
-                    row(heading("Pick from"), everything ? muted("", { width: "auto" }) : tray.button({ label: Rules.allLists(S) ? "Just Planning" : "All lists", onClick: "all-lists", intent: "gray-link", size: "xs" })),
-                    gapAbove([columns(2, [pill("My lists", "from:mine", !everything), pill("Everything", "from:all", everything)])]),
+                    row(heading("Pick from"), seg([["My lists", "from:mine", !everything], ["Everything", "from:all", everything]])),
                     gapAbove(everything ? [
                         muted("Anything on AniList that fits your options."),
                         tray.div({ items: [tray.switch({ label: "Leave out titles on my lists", value: S.skipMine, onChange: "skip-mine" })], style: { marginTop: "8px" } }),
-                    ] : [columns(3, Rules.lists.map((l) => pill((S.lists.includes(l[0]) ? "\u2713 " : "") + l[1], "list:" + l[0], S.lists.includes(l[0]))))]),
-                ]),
-                columns(2, [
-                    card([heading("Mode"), gapAbove([tray.select({ label: "", options: TRAY_MODES.filter((m) => Rules.modeFits(S, m.value)), value: S.mode, onChange: "set-mode" })])]),
-                    card([heading("Season"), gapAbove([tray.select({ label: "", options: Rules.seasons.map((x) => ({ value: x[0], label: x[1] })), value: S.season, onChange: "set-season" })])]),
-                ]),
-                columns(2, [
-                    card([foldHead("score", "Score range"), gapAbove([unfolded.score ? range("scoreMin", "scoreMax", S, "0", String(S.scoreAs)) : muted(rangeText(shown("scoreMin", S), shown("scoreMax", S), 0, S.scoreAs, "0 \u2013 " + S.scoreAs), { fontSize: "16px" })])]),
-                    card([foldHead("year", "Year range"), gapAbove([unfolded.year ? range("yearMin", "yearMax", S, "Any", "Any") : muted(rangeText(S.yearMin, S.yearMax, "Any", "now", "Any year"), { fontSize: "16px" })])]),
-                ]),
-                card([
-                    foldHead("genres", "Genres"),
-                    muted(Rules.genreSummary(S), { marginTop: "4px", color: "#d3d6dc" }),
-                    muted("Click a genre once to require it, twice to exclude it."),
-                ].concat(unfolded.genres ? [
-                    gapAbove([columns(3, TRAY_GENRES.map((g) => pill(g, "genre:" + g, S.need.includes(g), S.ban.includes(g))))]),
-                ] : [])),
-                card([foldHead("advanced", "Advanced")].concat(unfolded.advanced ? [
-                    gapAbove([
-                        muted("Format", { marginBottom: "6px" }),
-                        columns(4, TRAY_FORMATS.map((f) => pill(Rules.formats[f], "format:" + f, S.formats.includes(f)))),
-                        muted("Episodes", { margin: "12px 0 6px" }),
-                        range("lenMin", "lenMax", S, "Any", "Any"),
-                        muted("Favor higher rated", { margin: "12px 0 6px" }),
-                        columns(3, Rules.favors.map((f) => pill(f[1], "favor:" + f[0], S.favor === f[0]))),
-                        muted("Show scores out of", { margin: "12px 0 6px" }),
-                        columns(3, Rules.scales.map((n) => pill(String(n), "scale:" + n, S.scoreAs === n))),
-                        tray.div({
-                            items: Rules.checks.map((c) => tray.switch({ label: c[1], value: S[c[0]], onChange: "check:" + c[0] }))
-                                .concat(tray.switch({ label: "Show Headspin in the sidebar", value: !sidebarHidden(), onChange: "set-sidebar" })),
-                            style: { display: "grid", gap: "10px", marginTop: "14px" },
-                        }),
+                    ] : [
+                        columns(3, Rules.lists.map((l) => pill((S.lists.includes(l[0]) ? "\u2713 " : "") + l[1], "list:" + l[0], S.lists.includes(l[0])))),
+                        row(muted("Select multiple", { width: "auto" }), link(Rules.allLists(S) ? "Just Planning" : "All", "all-lists"), { marginTop: "10px" }),
                     ]),
-                ] : [])),
+                ]),
+                tray.div({
+                    items: [
+                        section("mode", "Mode", named(TRAY_MODES, S.mode), S.mode !== "any", () => [columns(3, TRAY_MODES.filter((m) => Rules.modeFits(S, m[0])).map((m) => pill(m[1], "mode:" + m[0], S.mode === m[0])))]),
+                        section("season", "Season", named(Rules.seasons, S.season), S.season !== Rules.defaults().season, () => [columns(Rules.seasons.length, Rules.seasons.map((x) => pill(x[1], "season:" + x[0], S.season === x[0])))]),
+                        section("score", "Score range", rangeText(shown("scoreMin", S), shown("scoreMax", S), 0, S.scoreAs, "0 \u2013 " + S.scoreAs), S.scoreMin !== null || S.scoreMax !== null, () => [
+                            range("scoreMin", "scoreMax", S, "0", String(S.scoreAs)),
+                            row(muted("Show scores out of", { width: "auto" }), seg(Rules.scales.map((n) => [String(n), "scale:" + n, S.scoreAs === n])), { marginTop: "10px" }),
+                        ]),
+                        section("year", "Year range", rangeText(S.yearMin, S.yearMax, "Any", "now", "Any year"), S.yearMin !== null || S.yearMax !== null, () => [range("yearMin", "yearMax", S, "Any", "Any")]),
+                        section("genres", "Genres", Rules.genreSummary(S), S.need.length + S.ban.length > 0, () => [
+                            muted("Click a genre once to require it, twice to exclude it.", { marginBottom: "10px" }),
+                            columns(3, TRAY_GENRES.map((g) => pill(g, "genre:" + g, S.need.includes(g), S.ban.includes(g)))),
+                        ]),
+                        section("advanced", "Advanced", extras ? extras + " changed" : "", extras > 0, () => [
+                            muted("Format", { marginBottom: "6px" }),
+                            columns(4, TRAY_FORMATS.map((f) => pill(Rules.formats[f], "format:" + f, S.formats.includes(f)))),
+                            muted("Episodes", { margin: "12px 0 6px" }),
+                            range("lenMin", "lenMax", S, "Any", "Any"),
+                            muted("Favor higher rated", { margin: "12px 0 6px" }),
+                            columns(3, Rules.favors.map((f) => pill(f[1], "favor:" + f[0], S.favor === f[0]))),
+                            tray.div({
+                                items: Rules.checks.map((c) => tray.switch({ label: c[1], value: S[c[0]], onChange: "check:" + c[0] }))
+                                    .concat(tray.switch({ label: "Show Headspin in the sidebar", value: !sidebarHidden(), onChange: "set-sidebar" })),
+                                style: { display: "grid", gap: "10px", marginTop: "14px" },
+                            }),
+                        ]),
+                    ],
+                    style: Object.assign({ overflow: "hidden" }, box2),
+                }),
             ]), { gap: 2.5 })
             // Side by side, or stacked when the window is narrow.
             const style = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 21rem), 1fr))", gap: "16px", alignItems: "start" }
             const both = [options, pickColumn(S.scoreAs)]
-            return redrawn % 2 ? tray.flex({ items: both, style: style, gap: 4 }) : tray.div({ items: both, style: style })
+            return tray.div({ items: [tray.css({ css: CSS }), redrawn % 2 ? tray.flex({ items: both, style: style, gap: 4 }) : tray.div({ items: both, style: style })] })
         })
         tray.onOpen(() => {
             fansFailed = false
@@ -877,8 +922,8 @@ function init() {
             const v = str(e.value).trim()
             S[k] = v === "" || isNaN(Number(v)) ? null : isScore(k) ? Rules.readScore(Number(v), S.scoreAs) : Number(v)
         })))
-        Object.keys(unfolded).forEach((k) => ctx.registerEventHandler("fold:" + k, () => {
-            unfolded[k] = !unfolded[k]
+        PARTS.forEach((k) => ctx.registerEventHandler("fold:" + k, () => {
+            part = part === k ? "" : k
             tray.update()
         }))
 
@@ -889,7 +934,9 @@ function init() {
             ctx.screen.navigateTo(p.pick.type === "MANGA" ? "/manga/entry" : "/entry", { id: String(p.pick.id) })
         })
         for (let i = 0; i < TRAY_PICKS; i++) ctx.registerEventHandler("select:" + i, () => {
-            openPick = i
+            if (!picks || !picks[i]) return
+            openPick = openPick === i ? -1 : i // clicking the open one closes it
+            saveOpen()
             tray.update()
             checkFirst()
         })
@@ -897,6 +944,10 @@ function init() {
             const p = picks && picks[i]
             if (!p) return
             removePick(p.pick.id, p.pick.type)
+            // Nothing else should open because of this.
+            const rest = picks.filter((x) => x !== p)
+            const open = picks[openPick]
+            save("trayPick", { open: open && open !== p ? keyOf(open) : "", newest: rest.length ? keyOf(rest[rest.length - 1]) : "" })
             loadPicks()
             tray.update()
         })
@@ -921,8 +972,11 @@ function init() {
             tray.close()
             ctx.screen.navigateTo("/webview", { id: "spin-wheel" })
         })
-        ctx.registerEventHandler("set-mode", (e) => change((S) => Rules.setMode(S, str(e.value))))
-        ctx.registerEventHandler("set-season", (e) => change((S) => Rules.setSeason(S, str(e.value))))
+        TRAY_MODES.forEach((m) => ctx.registerEventHandler("mode:" + m[0], () => {
+            redrawn++ // a mode can change the switches too
+            change((S) => Rules.setMode(S, m[0]))
+        }))
+        Rules.seasons.forEach((x) => ctx.registerEventHandler("season:" + x[0], () => change((S) => Rules.setSeason(S, x[0]))))
         ctx.registerEventHandler("set-sidebar", (e) => {
             save("sidebarHidden", str(e.value) !== "true")
             refreshSidebar()

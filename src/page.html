@@ -41,7 +41,7 @@ main { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gr
 /* The panel is as tall as the wheel's side and scrolls inside, so opening a pick never moves the options. */
 #picksBox { grid-area: picks; position: relative; align-self: stretch; }
 #panel { position: absolute; inset: 0; display: flex; flex-direction: column; }
-#picksHead, #pullBar, #pager { flex: none; }
+#picksHead, #pager { flex: none; }
 #scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: -8px -14px; padding: 8px 0 8px 14px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; scrollbar-gutter: stable; }
 #scroll > * { margin-right: 4px; }
 #settings { grid-area: settings; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
@@ -198,7 +198,6 @@ canvas { display: block; width: 100%; height: 100%; will-change: transform; }
 .enter { animation: slide .45s cubic-bezier(.2,.8,.2,1) both, glow 2.6s ease-out both; }
 .enter .num { animation: pop .5s .2s cubic-bezier(.3,1.5,.5,1) both; }
 .reveal { animation: glow 2.2s ease-out both; }
-#pullBar { justify-content: center; margin-top: 12px; }
 @keyframes slide { from { opacity: 0; transform: translateY(18px); } }
 @keyframes glow { 0%, 45% { border-color: #b3a8ff; box-shadow: 0 0 0 2px rgba(143,125,255,.75), 0 0 28px rgba(124,92,255,.55); background: #1c1838; } }
 @keyframes pop { from { opacity: 0; transform: scale(2.2); } }
@@ -319,7 +318,6 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             <div id="picks" aria-live="polite"></div>
             <div id="nopicks" class="muted">Nothing picked yet. Press Spin and your picks will line up here.</div>
             </div>
-            <div id="pullBar" class="tools" hidden><span id="pullText"></span><button class="link" id="wholeList">See the whole list</button></div>
             <div id="pager" hidden>
                 <button class="btn" id="firstPage">First</button><button class="btn" id="prevPage">Previous</button>
                 <span class="muted" id="pageText" aria-live="polite"></span>
@@ -421,7 +419,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     let spinning = false
     let selected = null     // id of the pick that is opened up
     let page = 0            // page of picks being shown, from 0
-    let pull = null         // ids from a multi-spin, which are shown together
+    let pull = null         // ids from the latest multi-spin, which light up together
     let skip = false
     let born = -Infinity    // when the current wheel appeared, for the entrance
     let spunAt = 0
@@ -1542,7 +1540,16 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         topUp()
         if (!cardsOn() || rarity(run[run.length - 1]).id === "common" || rarity(run[run.length - 1]).id === "rare" || skip) chime()
         if (pull) { // light the whole pull up together
-            [...$("picks").children].forEach((c, i) => {
+            // They may be spread over two pages or more, so show the one with the most of them.
+            const on = {}
+            myPicks().forEach((h, i) => { if (pull.includes(h.id)) { const n = Math.floor(i / S.perPage); on[n] = (on[n] || 0) + 1 } })
+            const best = Object.keys(on).map(Number).reduce((a, b) => (on[b] > on[a] ? b : a))
+            if (best !== page) {
+                page = best
+                $("scroll").scrollTop = 0
+                renderPicks()
+            }
+            ;[...$("picks").children].filter((c) => pull.includes(Number(c.dataset.id))).forEach((c, i) => {
                 c.classList.remove("enter")
                 c.getBoundingClientRect()
                 c.style.animationDelay = i * 60 + "ms"
@@ -1655,14 +1662,14 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         keepInView()
     }
     const myPicks = () => history.filter((h) => h.type === S.type).reverse() // first pick first, newest last
-    // Shows one page of picks, or everything from a multi-spin. "added" is how many just landed.
+    // Shows one page of picks. "added" is how many just landed.
     function renderPicks(added) {
         const box = $("picks")
         const mine = myPicks()
         const pages = Math.max(1, Math.ceil(mine.length / S.perPage))
         page = added ? pages - 1 : Math.min(Math.max(page, 0), pages - 1)
         const numbered = mine.map((h, i) => ({ h: h, number: i + 1 }))
-        const list = pull ? numbered.filter((x) => pull.includes(x.h.id)) : numbered.slice(page * S.perPage, (page + 1) * S.perPage)
+        const list = numbered.slice(page * S.perPage, (page + 1) * S.perPage)
         const shown = [...box.children].map((c) => Number(c.dataset.id))
         const kept = list.length - (added || 0)
         // Keep the cards that are already there, so the open one can shrink smoothly.
@@ -1678,12 +1685,9 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         box.classList.toggle("many", list.length > 6)
         $("nopicks").hidden = list.length > 0
         $("nopicks").textContent = pull && spinning ? say("Spinning for ", "Drawing ") + Math.min(S.pulls, fresh().length) + "\u2026" : "Nothing picked yet. Press " + say("Spin", "Draw") + " and your picks will line up here."
-        $("pullBar").hidden = !pull || spinning || !list.length
-        $("pullText").textContent = pull ? "Your " + list.length + " new picks" : ""
-        $("wholeList").hidden = mine.length <= list.length
         $("perPage").hidden = $("clear").hidden = !mine.length
         renderPast()
-        $("pager").hidden = pages < 2 || !!pull
+        $("pager").hidden = pages < 2
         $("pageText").textContent = "Page " + (page + 1) + " of " + pages
         $("firstPage").disabled = $("prevPage").disabled = page === 0
         $("nextPage").disabled = $("lastPage").disabled = page === pages - 1
@@ -2006,7 +2010,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     $("firstPage").onclick = () => goTo(0)
     $("prevPage").onclick = () => goTo(page - 1)
     $("nextPage").onclick = () => goTo(page + 1)
-    $("lastPage").onclick = $("wholeList").onclick = showLatest
+    $("lastPage").onclick = showLatest
     $("sizes").querySelectorAll("button").forEach((b) => {
         b.onclick = () => {
             pull = null
