@@ -2,6 +2,12 @@
 
 After updating in Seanime, reload Seanime. The website updates by itself.
 
+## December 29, 2026
+
+### 1.22.1
+
+- Scores use the same colors as Seanime. Card borders and glows still show the rarity
+
 ## December 28, 2026
 
 ### 1.22

@@ -50,7 +50,7 @@ const Rules = (() => {
     const showScore = (n, as) => String(Math.round(n * as) / 100)
     const readScore = (v, as) => Math.min(100, Math.max(0, Math.round(v * 10000 / as) / 100))
     // Scores are shown on their own, next to these.
-    const scoreColor = (n) => (n >= 85 ? "#ffc64a" : n >= 78 ? "#b88cff" : n >= 70 ? "#5cb3ff" : "#c3c7cf") // the same steps as the card rarities
+    const scoreColor = (n) => (n >= 82 ? "#a5b4fc" : n >= 70 ? "#57a181" : n >= 60 ? "#a0b974" : n >= 40 ? "#9d8741" : "#b45d5d") // the colors Seanime gives community scores
     const facts = (m, manga) => {
         const season = seasons.find((x) => x[0] === m.season)
         const started = m.progress > 0 && m.list !== "COMPLETED"
