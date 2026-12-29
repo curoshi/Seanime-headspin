@@ -4,6 +4,10 @@ After updating in Seanime, reload Seanime. The website updates by itself.
 
 ## December 29, 2026
 
+### 1.23.2
+
+- **Clear** puts the same titles back on the wheel or in the deck, so you can spin for them again. Before, it picked new ones. Use **Shuffle** for different titles
+
 ### 1.23.1
 
 - New look for the tray, to match the main page: cover art behind your picks, score badges, and options that open one at a time and show what they're set to

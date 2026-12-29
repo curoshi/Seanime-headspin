@@ -892,6 +892,14 @@ const Rules = (() => {
                 const past = load("past", [])
                 past.unshift({ id: type + now, at: now, type: type, picks: picks, removed: removed.filter(mine) })
                 save("past", past.slice(0, PAST_LIMIT))
+                // They go back on the wheel, along with what was still on it. An open page does this itself.
+                const wheels = load("wheels", {})
+                if (wheels[type] && wheels[type].ids) {
+                    const ids = picks.map((p) => p.id).concat(wheels[type].ids).filter((id, i, all) => all.indexOf(id) === i)
+                    const back = ids.slice(0, Rules.restore(load("settings", null)).wheelSize).map((id) => ({ id: id }))
+                    wheels[type].ids = Rules.draw(back, back.length, { favor: "off" }, Math.random).map((m) => m.id)
+                    save("wheels", wheels)
+                }
             }
             save("history", history.filter(other))
             save("removed", removed.filter(other))
@@ -2276,12 +2284,17 @@ const Rules = (() => {
         webview.send("wheel", { type: S.type, data: JSON.stringify(wheels[S.type]), stamp: stamp() })
     }
     // Brings back the wheel that was in use, or deals a new one when the options changed.
-    function buildWheel(dealAgain) {
+    // "keep" has ids that go on first, for putting cleared picks back on.
+    function buildWheel(dealAgain, keep) {
         if (!prepare()) return
         const items = fresh()
         const saved = wheels[S.type]
         let next = []
         if (!dealAgain && saved && saved.signature === signature()) next = saved.ids.map((id) => items.find((m) => m.id === id)).filter(Boolean)
+        if (keep) {
+            next = [...new Set(keep)].map((id) => items.find((m) => m.id === id)).filter(Boolean).slice(0, S.wheelSize)
+            if (next.length) next = Rules.draw(next.concat(deal(items.filter((m) => !next.includes(m))).slice(0, S.wheelSize - next.length)), S.wheelSize, { favor: "off" }, random) // in a new order
+        }
         const same = next.length > 0 && winner < 0 && next.length === wheel.length && next.every((m, i) => m.id === wheel[i].id)
         wheel = next.length ? next : deal(items)
         short = !next.length && wheel.length < S.wheelSize
@@ -3847,13 +3860,14 @@ const Rules = (() => {
     webview.on("lists", (raw) => {
         const msg = JSON.parse(raw)
         const had = selected
+        const before = history.filter((h) => h.type === S.type)
         history = msg.history
         removed = msg.removed
         past = msg.past
         if (msg.dealAgain) {
             showLatest()
             if (spinning) stale = true
-            else buildWheel(true)
+            else buildWheel(true, before.concat(wheel).map((m) => m.id)) // the same titles again. Shuffle is for different ones
         } else {
             renderPicks()
             if (myPicks().some((h) => h.id === had)) select(had)

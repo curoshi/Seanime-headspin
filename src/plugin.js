@@ -149,6 +149,14 @@ function init() {
                 const past = load("past", [])
                 past.unshift({ id: type + now, at: now, type: type, picks: picks, removed: removed.filter(mine) })
                 save("past", past.slice(0, PAST_LIMIT))
+                // They go back on the wheel, along with what was still on it. An open page does this itself.
+                const wheels = load("wheels", {})
+                if (wheels[type] && wheels[type].ids) {
+                    const ids = picks.map((p) => p.id).concat(wheels[type].ids).filter((id, i, all) => all.indexOf(id) === i)
+                    const back = ids.slice(0, Rules.restore(load("settings", null)).wheelSize).map((id) => ({ id: id }))
+                    wheels[type].ids = Rules.draw(back, back.length, { favor: "off" }, Math.random).map((m) => m.id)
+                    save("wheels", wheels)
+                }
             }
             save("history", history.filter(other))
             save("removed", removed.filter(other))
