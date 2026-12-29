@@ -4,6 +4,10 @@ After updating in Seanime, reload Seanime. The website updates by itself.
 
 ## December 29, 2026
 
+### 1.23.3
+
+- **Clear** after a **Shuffle** leaves the shuffled wheel or deck alone. Only titles you landed on since the shuffle go back
+
 ### 1.23.2
 
 - **Clear** puts the same titles back on the wheel or in the deck, so you can spin for them again. Before, it picked new ones. Use **Shuffle** for different titles

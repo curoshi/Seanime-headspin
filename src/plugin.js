@@ -152,9 +152,11 @@ function init() {
                 // They go back on the wheel, along with what was still on it. An open page does this itself.
                 const wheels = load("wheels", {})
                 if (wheels[type] && wheels[type].ids) {
-                    const ids = picks.map((p) => p.id).concat(wheels[type].ids).filter((id, i, all) => all.indexOf(id) === i)
+                    const done = Array.isArray(wheels[type].done) ? wheels[type].done : [] // from before the last Shuffle
+                    const ids = picks.map((p) => p.id).filter((id) => !done.includes(id)).concat(wheels[type].ids).filter((id, i, all) => all.indexOf(id) === i)
                     const back = ids.slice(0, Rules.restore(load("settings", null)).wheelSize).map((id) => ({ id: id }))
                     wheels[type].ids = Rules.draw(back, back.length, { favor: "off" }, Math.random).map((m) => m.id)
+                    wheels[type].done = []
                     save("wheels", wheels)
                 }
             }
