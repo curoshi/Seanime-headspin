@@ -4,6 +4,14 @@ After updating in Seanime, reload Seanime. The website updates by itself.
 
 ## December 29, 2026
 
+### 1.23.1
+
+- New look for the tray, to match the main page: cover art behind your picks, score badges, and options that open one at a time and show what they're set to
+- The tray remembers which pick you had open. Before, it went back to the newest one every time
+- Spinning for 5 or 10 adds to your list right away. Before, it hid your earlier picks until you clicked 5 or 10 again
+- Switching between 5 and 10 picks per page is animated, and keeps your open pick in view
+- Clicking a card opens its pick, even if it's on another page
+
 ### 1.22.1
 
 - Scores use the same colors as Seanime. Card borders and glows still show the rarity

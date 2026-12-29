@@ -1467,12 +1467,12 @@ const Rules = (() => {
             if (p.pick.cover && !open) head.push(tray.img({ src: p.pick.cover, alt: "", style: { width: "28px", height: "40px", objectFit: "cover", borderRadius: "5px", flex: "none" } }))
             head.push(tray.div({
                 items: [text(p.pick.title, open ? Object.assign({ fontSize: "17px", fontWeight: "650", lineHeight: "1.25" }, clamp(2)) : Object.assign({ fontSize: "14px", fontWeight: "600", lineHeight: "1.3" }, oneLine))]
-                    .concat(m ? [muted(Rules.facts(m, manga), Object.assign({ color: "#b9bdc6", fontSize: open ? "13px" : "12px", lineHeight: "1.4" }, open ? { marginTop: "2px" } : oneLine))] : []),
+                    .concat(m ? [muted(open ? Rules.facts(m, manga) : Rules.facts(m, manga).split(" \u00b7 ").slice(0, 3).join(" \u00b7 "), Object.assign({ color: "#b9bdc6", fontSize: open ? "13px" : "12px", lineHeight: "1.4" }, open ? { marginTop: "2px" } : oneLine))] : []),
                 style: { flex: "1", minWidth: "0" },
             }))
             if (m && m.score) {
                 const color = Rules.scoreColor(m.score)
-                head.push(text("\u2605 " + Rules.showScore(m.score, as), { width: "auto", flex: "none", padding: open ? "3px 10px" : "2px 8px", border: "1px solid " + color, borderRadius: "99px", background: "rgba(8,8,12,0.8)", color: color, fontSize: open ? "16px" : "13px", fontWeight: "700", lineHeight: "1.35", whiteSpace: "nowrap" }))
+                head.push(text("\u2605 " + Rules.showScore(m.score, as), { width: "auto", flex: "none", padding: open ? "4px 10px 2px" : "3px 8px 1px", border: "1px solid " + color, borderRadius: "99px", background: "rgba(8,8,12,0.8)", color: color, fontSize: open ? "16px" : "13px", fontWeight: "700", lineHeight: "1.35", whiteSpace: "nowrap" }))
             }
             const line = { display: "flex", alignItems: "center", gap: "10px", cursor: "pointer" }
             if (!open) return tray.div({
@@ -2590,7 +2590,14 @@ const Rules = (() => {
                 return
             }
             if (!card.m || !card.node.classList.contains("up")) return
-            if ([...$("picks").children].some((c) => Number(c.dataset.id) === card.m.id)) select(card.m.id)
+            const at = myPicks().findIndex((h) => h.id === card.m.id)
+            if (at < 0) return // removed since
+            if (Math.floor(at / S.perPage) !== page) {
+                page = Math.floor(at / S.perPage)
+                $("scroll").scrollTop = 0
+                renderPicks()
+            }
+            select(card.m.id)
         }
         return card
     }
@@ -3397,8 +3404,8 @@ const Rules = (() => {
         keepInView()
     }
     const myPicks = () => history.filter((h) => h.type === S.type).reverse() // first pick first, newest last
-    // Shows one page of picks. "added" is how many just landed.
-    function renderPicks(added) {
+    // Shows one page of picks. "added" is how many just landed, and "old" has cards to use again.
+    function renderPicks(added, old) {
         const box = $("picks")
         const mine = myPicks()
         const pages = Math.max(1, Math.ceil(mine.length / S.perPage))
@@ -3411,7 +3418,7 @@ const Rules = (() => {
         if (added && shown.length === kept && shown.every((id, i) => id === list[i].h.id)) {
             box.querySelectorAll(".enter, .reveal").forEach((c) => c.classList.remove("enter", "reveal"))
             box.append(...list.slice(kept).map((x) => pickCard(x.h, x.number)))
-        } else box.replaceChildren(...list.map((x) => pickCard(x.h, x.number)))
+        } else box.replaceChildren(...list.map((x) => (old && old.get(x.h.id)) || pickCard(x.h, x.number)))
         // "Read more" only where the text is actually cut off.
         box.querySelectorAll(".more").forEach((b) => {
             const t = b.previousElementSibling
@@ -3741,6 +3748,43 @@ const Rules = (() => {
         preset = null
         changed(before)
     }
+    // Switches between 5 and 10 picks on a page. Picks that stay glide to their new spot, the rest slide in or out.
+    let resizing = 0
+    async function resizePages(size) {
+        const turn = ++resizing
+        const ids = myPicks().map((h) => h.id)
+        const cards = [...$("picks").children]
+        const open = cards.some((c) => Number(c.dataset.id) === selected) ? ids.indexOf(selected) : -1
+        const first = open < 0 ? page * S.perPage : open // stay on the pick that is open, or the ones being looked at
+        pull = null
+        S.perPage = size
+        page = Math.floor(first / size)
+        remember()
+        $("sizes").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.size) === size)))
+        if (calm()) return renderPicks()
+        const staying = new Set(ids.slice(page * size, (page + 1) * size))
+        const leaving = cards.filter((c) => !staying.has(Number(c.dataset.id)))
+        leaving.forEach((c, i) => c.animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(10px)" }], { duration: 150, delay: (leaving.length - 1 - i) * 22, easing: "ease-in", fill: "both" }))
+        if (leaving.length) await new Promise((done) => setTimeout(done, 150 + (leaving.length - 1) * 22))
+        if (turn !== resizing) return // switched again in the meantime
+        const old = new Map(), was = new Map()
+        ;[...$("picks").children].forEach((c) => {
+            const id = Number(c.dataset.id)
+            c.classList.remove("enter", "reveal")
+            was.set(id, c.getBoundingClientRect().top)
+            if (staying.has(id)) old.set(id, c)
+        })
+        renderPicks(0, old)
+        $("scroll").scrollTop = 0
+        let n = 0
+        ;[...$("picks").children].forEach((c) => {
+            const id = Number(c.dataset.id)
+            if (!was.has(id)) return c.animate([{ opacity: 0, transform: "translateY(16px)" }, { opacity: 1, transform: "none" }], { duration: 300, delay: n++ * 40, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" })
+            const from = was.get(id) - c.getBoundingClientRect().top
+            if (Math.abs(from) > 1) c.animate([{ transform: "translateY(" + from + "px)" }, { transform: "none" }], { duration: 320, easing: "cubic-bezier(.2,.8,.2,1)" })
+        })
+        if (selected !== null) keepInView()
+    }
     const goTo = (n) => { pull = null; page = n; $("scroll").scrollTop = 0; renderPicks() }
     $("firstPage").onclick = () => goTo(0)
     $("prevPage").onclick = () => goTo(page - 1)
@@ -3748,12 +3792,7 @@ const Rules = (() => {
     $("lastPage").onclick = showLatest
     $("sizes").querySelectorAll("button").forEach((b) => {
         b.onclick = () => {
-            pull = null
-            const first = page * S.perPage // stay on the picks that are being looked at
-            S.perPage = Number(b.dataset.size)
-            page = Math.floor(first / S.perPage)
-            remember()
-            renderPicks()
+            if (S.perPage !== Number(b.dataset.size)) resizePages(Number(b.dataset.size))
         }
     })
     $("clear").onclick = $("putBack").onclick = () => { if (!spinning) webview.send("clearPicks", { type: S.type }) }
