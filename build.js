@@ -11,7 +11,7 @@ const payload = plugin(page)
 fs.writeFileSync(path.join(__dirname, "spin-wheel.json"), JSON.stringify({
     id: "spin-wheel",
     name: "Headspin",
-    version: "1.23.3",
+    version: "1.23.4",
     manifestURI: "https://raw.githubusercontent.com/curoshi/Seanime-headspin/main/spin-wheel.json",
     language: "javascript",
     type: "plugin",

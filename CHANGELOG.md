@@ -4,6 +4,12 @@ After updating in Seanime, reload Seanime. The website updates by itself.
 
 ## December 29, 2026
 
+### 1.23.4
+
+- **Clear** also leaves the wheel or deck alone after **New wheel** or **New deck**
+- The tray button always says **Open Headspin**
+- Fixed the page freezing if you changed an option during a spin for 5 or 10 and the wheel ran out before it finished
+
 ### 1.23.3
 
 - **Clear** after a **Shuffle** leaves the shuffled wheel or deck alone. Only titles you landed on since the shuffle go back

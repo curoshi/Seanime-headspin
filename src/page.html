@@ -534,7 +534,9 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     // Which options the wheel was dealt with. When they change, a new wheel is needed.
     const signature = () => JSON.stringify([S.from, S.skipMine, S.mode, S.season, S.favor, S.lists, S.formats, S.need, S.ban, S.wheelSize].concat(NUMBERS.map((k) => S[k]), CHECKS.map((k) => S[k])))
 
-    // Picks from before the last Shuffle. Clear doesn't put these back on, since shuffling means moving on from them.
+    // Picks from before the last Shuffle or New wheel. Clear doesn't put these back on, since asking for
+    // different titles means moving on from them.
+    function moveOn() { if (wheels[S.type]) wheels[S.type].done = myPicks().map((h) => h.id) }
     const shuffledPast = () => { const w = wheels[S.type]; return w && Array.isArray(w.done) ? w.done : [] }
     function saveWheel() {
         if (!ready()) return
@@ -1465,10 +1467,14 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
         if (stale) buildWheel()
         if (!ready()) return
         if (!slicesLeft()) {
-            if (fresh().length) buildWheel(true) // the wheel is used up, so deal the next one
+            if (fresh().length) { // the wheel is used up, so deal the next one
+                moveOn()
+                buildWheel(true)
+            }
             return
         }
-        const total = Math.min(S.pulls, fresh().length)
+        const waiting = fresh() // what this spin can land on, even if the options change before it ends
+        const total = Math.min(S.pulls, waiting.length)
         const drops = S.avoidRecent || total > 1 // whether landed slices come off
         const run = []
         spinning = true
@@ -1501,7 +1507,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
             winner = -1
             let open = wheel.map((m, k) => k).filter((k) => k !== dropping)
             if (!open.length) { // used up partway through, so deal the next wheel and carry on
-                wheel = deal(fresh().filter((m) => !run.some((x) => x.id === m.id)))
+                wheel = deal(waiting.filter((m) => !run.some((x) => x.id === m.id)))
                 dropping = -1
                 rot = 0
                 born = calm() || skip ? -Infinity : performance.now()
@@ -2001,7 +2007,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; borde
     }
     $("shuffle").onclick = () => {
         if (spinning) return
-        if (wheels[S.type]) wheels[S.type].done = myPicks().map((h) => h.id)
+        moveOn()
         buildWheel(true)
         if (more() && pool().items.length < 400) search(true) // so shuffling keeps bringing new titles
     }

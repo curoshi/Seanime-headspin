@@ -839,7 +839,7 @@ function init() {
                     label: "Random anime", onClick: "random-anime", className: "hs-b",
                     style: { width: "100%", height: "46px", borderRadius: "12px", fontSize: "17px", fontWeight: "700", border: "0", background: "#6152df", color: "#ffffff" },
                 }),
-                columns(3, [pill("Just pick one", "just-pick"), pill("Random manga", "random-manga"), pill(S.style === "cards" ? "Open the cards" : "Open the wheel", "open-wheel")]),
+                columns(3, [pill("Just pick one", "just-pick"), pill("Random manga", "random-manga"), pill("Open Headspin", "open-wheel")]),
             ].concat(saved.length ? [card([
                 heading("Presets"),
                 gapAbove([columns(2, saved.map((p, i) => pill(p.name, "preset:" + i, Rules.sameFilters(p.filters, now))))]),
